@@ -159,6 +159,7 @@ li{font-size:15px}
     <li>Freeze ชนะ Thunder<b>วาด V</b></li>
     <li>Thunder ชนะ Fireball<b>วาด Z</b></li>
     <li>Shield กันได้ทุกเวท<b>วาดวงกลม</b></li>
+    <li>หลบเวท<b>โยกตัวหรือปัดจอ</b></li>
   </ul>
   <div id="room" hidden></div>
   <form id="join" hidden><input id="code" inputmode="numeric" autocomplete="off" maxlength="4" placeholder="เลขห้อง 4 หลัก" aria-label="เลขห้อง 4 หลัก"><button>เข้าห้อง</button></form>
@@ -276,9 +277,9 @@ function pickGoal() {
 }
 function stroll(dt) {
   const u = foe.userData, tx = goal.x - P.x, tz = goal.z - P.z, d = Math.hypot(tx, tz), still = ['raise', 'ending', 'over'].includes(state) || (state === 'fight' && mode === 'tell');
-  const top = goal.run ? 2.5 : 1.15, v = still || d < .1 ? 0 : Math.min(top, d * (goal.run ? 4 : 2.4) + .1) * (chill ? .5 : 1) * (u.hit > 0 ? .3 : 1), k = Math.min(1, dt * 5);
+  const top = dash > 0 ? 3.6 : goal.run ? 2.5 : 1.15, v = still || d < .1 ? 0 : Math.min(top, d * (dash > 0 ? 9 : goal.run ? 4 : 2.4) + .1) * (chill ? .5 : 1) * (u.hit > 0 ? .3 : 1), k = Math.min(1, dt * (dash > 0 ? 18 : 5));
   vel.x += (d ? tx / d * v : 0) * k - vel.x * k; vel.z += (d ? tz / d * v : 0) * k - vel.z * k; P.x += vel.x * dt; P.z += vel.z * dt;
-  const sp = Math.hypot(vel.x, vel.z), look = Math.atan2(-P.x, -P.z); face += turn((sp > .25 && !still ? Math.atan2(vel.x, vel.z) : state === 'menu' ? look + .35 : look) - face) * Math.min(1, dt * 7);
+  const sp = Math.hypot(vel.x, vel.z), look = Math.atan2(-P.x, -P.z); face += turn((sp > .25 && !still && !dash ? Math.atan2(vel.x, vel.z) : state === 'menu' ? look + .35 : look) - face) * Math.min(1, dt * 7);
   u.sp = sp; pose(u, dt, sp / SIZE, turn(look - face), state === 'fight' && mode === 'tell');
 }
 function pose(u, dt, sp, look, casting) {
@@ -410,7 +411,7 @@ function cast(k, power = 1) {
   if (mp < S.cost) { beep(160, 120, .15, 'square', .05); return say('มานาไม่พอ รอสักครู่', 1.2); }
   mp -= S.cost; stat.cast++; const from = hand.origin() || wand.origin() || V(0, -.32, -.5).applyQuaternion(cam.quaternion).add(cam.position); wand.swing(k);
   if (k === 'ward') { ward = WARD * Math.min(1.15, power); beep(300, 600, .35, 'triangle', .13); return say('Shield!', 1); }
-  const hit = aimed();
+  let hit = aimed();
   const to = hit ? chest() : V(0, 0, -6).applyQuaternion(cam.quaternion).add(cam.position);
   if (!hit) { stat.miss++; say(isReal() ? 'พลาดเป้า เล็งให้ตัวเพื่อนอยู่ในวงกลางจอ' : 'พลาดเป้า เล็งให้จอมเวทอยู่ในวงกลางจอ', 1.6); }
   if (net) return netCast(k, power, hit, from, to);
@@ -421,7 +422,41 @@ function cast(k, power = 1) {
   }
   beep(k === 'fire' ? 220 : 900, k === 'fire' ? 90 : 500, .35, k === 'fire' ? 'sawtooth' : 'sine', .12);
   const m = k === 'fire' ? solar.ball(.62) : new THREE.Mesh(new THREE.OctahedronGeometry(.11), flat(S.col)); m.position.copy(from); scene.add(m);
-  shots.push({ m, k, from, to, t: 0, d: k === 'fire' ? .55 : .38, hit, power, mine: true });
+  const slid = hit && foeDodge(); if (slid) { hit = false; to.sub(from).multiplyScalar(1.3).add(from); } shots.push({ m, k, from, to, slid, t: 0, d: k === 'fire' ? .55 : .38, hit, power, mine: true });
+}
+/* ---------- หลบเวท ----------
+   ตอนลูกเวทกำลังพุ่งมา ก้าวไปข้างๆ หรือเอียงตัวพร้อมมือถือ ถ้าไม่มีเซนเซอร์ให้ปัดจอซ้ายหรือขวา (ใช้มานา) */
+const DODGE = { cd: 2.2, hold: .6, speed: .42, roll: .27, swipe: 12, foe: [.2, .32, .45] }, side3 = new THREE.Vector3();
+let dodgeT = 0, dodgeCd = 0, slide = 0, slideTo = 0, latV = 0, rollBase = 0, motionAt = 0, rollAt = 0, dodged = 0, foeCd = 0, dash = 0, dashDir = 1, rollD = 0;
+const incoming = () => state === 'fight' && shots.some(s => !s.mine && !s.slip), rightOf = () => { side3.set(1, 0, 0).applyQuaternion(cam.quaternion); side3.y = 0; return side3.normalize(); };
+function sidestep(dir, cost = 0) {
+  if (state !== 'fight' || dodgeCd > 0) return false; if (mp < cost) { say('มานาไม่พอ รอสักครู่', 1.2); return false; }
+  mp -= cost; dodgeCd = DODGE.cd; dodgeT = DODGE.hold; slideTo = dir * .42; latV = 0; beep(700, 260, .22, 'sine', .1);
+  for (const s of shots) if (!s.mine) { s.slip = true; s.to = s.to.clone().addScaledVector(rightOf(), -dir * .8); } // ลูกเวทพุ่งผ่านข้างตัวไป
+  return true;
+}
+function slipped(s) {
+  dodged++; stat.dodge = (stat.dodge || 0) + 1; mp = Math.min(100, mp + 8); beep(600, 1300, .2, 'triangle', .12); say('หลบได้!', 1.3); const a = atk; atk = null;
+  if (net) { mode = 'rest'; fT = .15; if (a) netTell(a.n, 'dodge'); netPush(); }
+}
+function dodgeStep(dt) {
+  dodgeT = Math.max(0, dodgeT - dt); dodgeCd = Math.max(0, dodgeCd - dt); foeCd = Math.max(0, foeCd - dt); dash = Math.max(0, dash - dt); if (!dodgeT) slideTo = 0;
+  slide += (slideTo - slide) * Math.min(1, dt * (slideTo ? 14 : 4)); rightOf(); cam.position.set(side3.x * slide, EYE, side3.z * slide);
+  for (const s of shots) if (!s.mine && !s.warn) { s.warn = true; if (dodged < 3) say('ลูกเวทมาแล้ว! โยกตัวหลบ!', 1.1); }
+}
+addEventListener('devicemotion', e => { // ความเร็วด้านข้างของตัวคนถือ
+  const a = e.acceleration, now = performance.now(), dt = Math.min(.05, (now - motionAt) / 1000); motionAt = now; if (!a || a.x === null || dt <= 0) return;
+  const o = ((screen.orientation && screen.orientation.angle) || window.orientation || 0) * D, ios = /iP(hone|ad|od)/.test(navigator.userAgent) ? -1 : 1;
+  latV = (latV + (a.x * Math.cos(o) - a.y * Math.sin(o)) * ios * dt) * Math.exp(-dt * 1.6); weave();
+});
+function weave() { if (Math.hypot(latV / DODGE.speed, rollD / DODGE.roll) > 1 && incoming()) sidestep(Math.abs(rollD) / DODGE.roll > Math.abs(latV) / DODGE.speed ? (rollD < 0 ? 1 : -1) : Math.sign(latV)); } // โยกตัวพร้อมเอียงนิดๆ ก็นับรวมกัน
+function rollCheck() { // เอียงตัวเร็วๆ
+  const now = performance.now(), dt = Math.min(.1, (now - rollAt) / 1000), r = side3.set(1, 0, 0).applyQuaternion(raw).y; if (now - rollAt > 500) rollBase = r; rollAt = now;
+  const d = r - rollBase; rollBase += d * (1 - Math.exp(-dt / .8)); rollD = d; weave();
+}
+function foeDodge() { // บอตหลบได้เฉพาะตอนไม่ได้ร่าย ไม่โดนแช่แข็ง และหลบ Thunder ไม่ทัน
+  if (net || mode === 'tell' || chill > 0 || foeCd > 0 || Math.random() > DODGE.foe[round]) return false; foeCd = 3; dash = .55; moveT = 1.2;
+  const s = Math.abs(ang) > .35 ? -Math.sign(ang) : pick([-1, 1]), r = Math.hypot(P.x, P.z), a = ang + s * 1 / r; goal.x = Math.sin(a) * r; goal.z = -Math.cos(a) * r; goal.run = true; dashDir = s; return true;
 }
 const order = (k, power) => wand.armed() ? wand.choose(k) : cast(k, power);
 function land(k, power) {
@@ -457,7 +492,7 @@ function result() {
   $('rows').innerHTML = statRows();
   $('go').textContent = last ? 'เริ่มใหม่ตั้งแต่ต้น' : won ? 'สู้คนต่อไป' : 'สู้อีกครั้ง'; show('go', 'real', 'pvp', 'rows');
 }
-const statRows = () => [['ร่ายเวท', stat.cast + ' ครั้ง'], ['สวนเวทสำเร็จ', stat.counter + ' ครั้ง'], ['โล่กันได้', stat.block + ' ครั้ง'], ['เวลาสู้รวม', Math.round(stat.secs) + ' วินาที']].map(([a, b]) => `<li>${a}<b>${b}</b></li>`).join('');
+const statRows = () => [['ร่ายเวท', stat.cast + ' ครั้ง'], ['สวนเวทสำเร็จ', stat.counter + ' ครั้ง'], ['โล่กันได้', stat.block + ' ครั้ง'], ['หลบได้', (stat.dodge || 0) + ' ครั้ง'], ['เวลาสู้รวม', Math.round(stat.secs) + ' วินาที']].map(([a, b]) => `<li>${a}<b>${b}</b></li>`).join('');
 const show = (...ids) => { for (const i of ['rows', 'room', 'join', 'go', 'real', 'pvp', 'make', 'back']) $(i).hidden = !ids.includes(i); $('opts').hidden = !ids.includes('go'); $('panel').hidden = false; $('hud').hidden = true; };
 
 /* ---------- ดวลตัวจริง: AI หาตัวเพื่อนในภาพกล้อง ----------
@@ -678,6 +713,7 @@ function netHit(k) {
 function netTold(r) {
   if (r.r === 'hit') { foe.userData.hit = .35; if (net.real) realHit((net.casts.find(c => c.n === r.n) || { k: 'fire' }).k); else spark(chest(), '#ff7a3c', 60, 2.6); beep(200, 70, .2, 'square', .09); say(`โดนเพื่อน! −${num(r.d, 0, 99)}`, 1.3); }
   else if (r.r === 'block') { spark(chest(), '#a9f0b4', 50, 1.8); say('เพื่อนกางโล่กันไว้', 1.3); }
+  else if (r.r === 'dodge') say('เพื่อนหลบได้!', 1.3);
   else if (r.r === 'counter') { const s = shots.find(s => s.mine && s.hit); if (s) { spark(s.m.position, SPELL[s.k].col, 40, 2.4); scene.remove(s.m); shots = shots.filter(x => x !== s); } }
 }
 function netResult() {
@@ -701,7 +737,7 @@ function onTurn(e) {
   const o = (screen.orientation && screen.orientation.angle) || window.orientation || 0;
   raw.setFromEuler(e3.set(e.beta * D, e.alpha * D, -e.gamma * D, 'YXZ')).multiply(Q1).multiply(Q0.setFromAxisAngle(Z, -o * D));
   if (!sensorAt) { dragYaw = 0; if (state !== 'raise') recenter(); }
-  sensorAt = performance.now(); $('sensor').hidden = true;
+  sensorAt = performance.now(); $('sensor').hidden = true; rollCheck();
 }
 addEventListener('deviceorientation', onTurn);
 function recenter() { dragYaw = 0; if (!sensorAt) return; fwd.set(0, 0, -1).applyQuaternion(raw); off = -Math.atan2(-fwd.x, -fwd.z); }
@@ -783,13 +819,13 @@ const C = $('c'), L = $('line'); let ink = null, inkId = null;
 C.addEventListener('pointerdown', e => { if (state !== 'fight' || ink) return; ink = [[e.clientX, e.clientY]]; inkId = e.pointerId; try { C.setPointerCapture(e.pointerId); } catch (x) {} });
 C.addEventListener('pointermove', e => { if (!ink || e.pointerId !== inkId) return; ink.push([e.clientX, e.clientY]); L.setAttribute('points', ink.map(p => p.join()).join(' ')); });
 const lift = ok => e => {
-  if (!ink || e.pointerId !== inkId) return; const r = ok && read(ink); ink = null; L.setAttribute('points', '');
-  if (r && r.k) order(r.k, r.q); else if (r) say('อ่านอักขระไม่ออก ลองวาดให้ใหญ่ขึ้น', 1.4);
+  if (!ink || e.pointerId !== inkId) return; const r = ok && read(ink), ix = ink.map(p => p[0]), iy = ink.map(p => p[1]), run = ink[ink.length - 1][0] - ink[0][0], swipe = ok && Math.abs(run) > 80 && Math.max(...iy) - Math.min(...iy) < Math.abs(run) * .3 && Math.max(...ix) - Math.min(...ix) < Math.abs(run) * 1.15 ? Math.sign(run) : 0; ink = null; L.setAttribute('points', '');
+  if (swipe) return void sidestep(swipe, DODGE.swipe); if (r && r.k) order(r.k, r.q); else if (r) say('อ่านอักขระไม่ออก ลองวาดให้ใหญ่ขึ้น', 1.4);
 };
 C.addEventListener('pointerup', lift(true)); C.addEventListener('pointercancel', lift(false));
 $('runes').innerHTML = Object.entries(SPELL).map(([k, s]) => `<button data-k="${k}" style="--k:${s.col}" aria-label="ร่าย${s.name}"><svg viewBox="-10 -10 120 120"><polyline points="${s.pts.map(p => p.map(n => (n * 100).toFixed(0)).join()).join(' ')}"/></svg>${s.name}</button>`).join('');
 $('runes').onclick = e => { const b = e.target.closest('button'); if (b) { b.blur(); order(b.dataset.k, .65); } };
-addEventListener('keydown', e => { const k = { Digit1: 'fire', Digit2: 'ice', Digit3: 'bolt', Digit4: 'ward' }[e.code]; if (k && !e.repeat) order(k, .65); });
+addEventListener('keydown', e => { const k = { Digit1: 'fire', Digit2: 'ice', Digit3: 'bolt', Digit4: 'ward' }[e.code]; if (k && !e.repeat) order(k, .65); const s = { ArrowLeft: -1, ArrowRight: 1, KeyA: -1, KeyD: 1 }[e.code]; if (s && !e.repeat) sidestep(s, DODGE.swipe); });
 
 /* ---------- มือเวท: ร่ายด้วยมือจริงหน้ากล้อง ----------
    AI หาจุดบนมือ 21 จุดในเครื่องนี้ ภาพไม่ถูกส่งออก ฉากมือใช้หน่วยเป็นพิกเซลจอและวาดทับฉากเกม
@@ -1233,7 +1269,7 @@ function tick(dt) {
   T += dt;
   if (sensorAt && state !== 'menu') { want.copy(qy.setFromAxisAngle(Y, off)).multiply(raw); cam.quaternion.slerp(want, 1 - Math.exp(-dt * 22)); }
   else { if (state === 'fight' && !isReal()) dragYaw += (-ang - dragYaw) * Math.min(1, dt * 4); cam.quaternion.setFromEuler(e3.set(dragPitch, dragYaw, 0, 'YXZ')); }
-  cam.updateMatrixWorld();
+  dodgeStep(dt); cam.updateMatrixWorld();
   if (sayT > 0 && (sayT -= dt) <= 0) $('say').hidden = true;
   if (state === 'raise') { fwd.set(0, 0, -1).applyQuaternion(sensorAt ? raw : cam.quaternion); raise = Math.abs(fwd.y) < .55 ? raise + dt : 0; waitUp += dt; if (raise > (sensorAt ? .4 : 1.3) || waitUp > 8) if (!wand.wait()) net ? netMeet() : appear(); }
   else if (state === 'fight') fight(dt);
@@ -1244,7 +1280,7 @@ function tick(dt) {
     if (u.pop !== undefined && u.pop < 1) u.pop = Math.min(1, u.pop + dt * 1.8);
     foe.scale.setScalar(Math.max(.001, (u.pop === undefined ? 1 : u.pop) * SIZE)); if (u.hit > 0) u.hit -= dt;
     // แพ้แล้วทรุดล้มหงายหลัง
-    u.fall += ((won && (state === 'ending' || state === 'over') ? 1 : 0) - u.fall) * Math.min(1, dt * 4); u.body.rotation.x = -1.45 * u.fall; u.body.position.y = .16 * u.fall;
+    u.fall += ((won && (state === 'ending' || state === 'over') ? 1 : 0) - u.fall) * Math.min(1, dt * 4); u.body.rotation.x = -1.45 * u.fall; u.body.position.y = .16 * u.fall; u.lean = (u.lean || 0) + ((dash > .12 ? -dashDir * .42 : 0) - (u.lean || 0)) * Math.min(1, dt * 12); u.body.rotation.z = u.lean;
     const tell = mode === 'tell' && state === 'fight';
     const k = atk ? atk.k : F.el; u.orb.material.color.set(SPELL[k].col).convertSRGBToLinear(); u.orb.scale.setScalar(tell ? 1 + (1 - fT / F.tell) * 1.6 : 1);
     foe.updateMatrixWorld(true); glow.color.set(SPELL[k].col); glow.intensity = tell ? 2.2 : .6; glow.position.copy(orbPos());
@@ -1253,9 +1289,9 @@ function tick(dt) {
   }
   realView(dt);
   for (const s of [...shots]) {
-    if (!shots.includes(s)) continue; s.t += dt / s.d; if (!s.mine) s.to.copy(cam.position).y -= .15; else if (s.hit) s.to.copy(chest());
+    if (!shots.includes(s)) continue; s.t += dt / s.d; if (!s.mine) { if (!s.slip) s.to.copy(cam.position).y -= .15; } else if (s.hit) s.to.copy(chest());
     s.m.position.lerpVectors(s.from, s.to, Math.min(1, s.t)); s.m.position.y += Math.sin(Math.min(1, s.t) * 3.14) * .16; s.m.userData.sun ? solar.fly(s.m, Math.min(1, s.t), dt) : s.m.rotation.y += dt * 9; spark(s.m.position, SPELL[s.k].col, 2, .35, .4);
-    if (s.t >= 1) { if (s.m.userData.sun && s.mine && s.hit) solar.burst(s.m.position); scene.remove(s.m); shots.splice(shots.indexOf(s), 1); if (s.mine) { if (s.hit && state === 'fight' && !net) land(s.k, s.power); } else if (state === 'fight') enemyHit(s.k); }
+    if (s.t >= 1) { if (s.m.userData.sun && s.mine && s.hit) solar.burst(s.m.position); scene.remove(s.m); shots.splice(shots.indexOf(s), 1); if (s.mine) { if (s.hit && state === 'fight' && !net) land(s.k, s.power);   else if (s.slid && state === 'fight') say('หลบได้! ลองยิงตอนกำลังร่าย', 1.3); } else if (state === 'fight') s.slip ? slipped(s) : enemyHit(s.k); }
   }
   solar.step(dt, shots.some(s => s.m.userData.sun));
   for (let i = 0; i < N; i++) { const q = pv[i]; if (q.l > 0) { q.l -= dt; q.y -= dt * 1.1; pp[i * 3] += q.x * dt; pp[i * 3 + 1] += q.y * dt; pp[i * 3 + 2] += q.z * dt; } const f = q.l > 0 ? q.l / q.m : 0; pc[i * 4] = q.r || 0; pc[i * 4 + 1] = q.g || 0; pc[i * 4 + 2] = q.b || 0; pc[i * 4 + 3] = f; }
@@ -1282,7 +1318,7 @@ $('go').addEventListener('click', async () => {
   try { if (!document.fullscreenElement) await document.documentElement.requestFullscreen(); await screen.orientation.lock('portrait'); } catch (e) {}
 });
 requestAnimationFrame(loop);
-window.duel = { tick, cast, read, hand, wand, solar, stickFinder, voice, render() { gl.render(scene, cam); hand.draw(); wand.draw(); }, tg, seen, get eye() { return !!eye; }, get cam() { return camOn; }, get s() { return { net: net && { st: net.st, role: net.role, code: net.code, q: net.q.length }, lock, ward, state, round, hp, mp, fhp, mode, fT, P: { ...P }, sp: foe.userData.sp, u: foe.userData, goal, atk: atk && atk.k, ang, off, won, stat, sensor: !!sensorAt }; } };
+window.duel = { sidestep, get dodge() { return { dodgeT, dodgeCd, slide, latV, dodged, dash, inc: incoming(), shots: shots.map(s => [s.k, !!s.mine, !!s.slip, !!s.slid, s.t]) }; }, tick, cast, read, hand, wand, solar, stickFinder, voice, render() { gl.render(scene, cam); hand.draw(); wand.draw(); }, tg, seen, get eye() { return !!eye; }, get cam() { return camOn; }, get s() { return { net: net && { st: net.st, role: net.role, code: net.code, q: net.q.length }, lock, ward, state, round, hp, mp, fhp, mode, fT, P: { ...P }, sp: foe.userData.sp, u: foe.userData, goal, atk: atk && atk.k, ang, off, won, stat, sensor: !!sensorAt }; } };
 }
 }
 </script>
