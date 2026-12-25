@@ -56,6 +56,8 @@ button:focus-visible{outline:3px solid var(--fire);outline-offset:3px}
 #mp i{background:#57b7d8}
 #runes{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-top:8px}
 #runes button{pointer-events:auto;background:#260713e0;color:var(--bone);border:2px solid var(--k);padding:6px 2px;font-size:14px;line-height:1.35;display:grid;justify-items:center;min-height:76px}
+#runes button.sel{background:var(--k);color:var(--deep);box-shadow:0 0 0 3px #f6e8cf}
+#runes button.sel svg{stroke:var(--deep)}
 #runes button.no{opacity:.45}
 #runes svg{width:36px;height:34px;fill:none;stroke:var(--k);stroke-width:9;stroke-linecap:round;stroke-linejoin:round}
 #ward{position:fixed;left:50%;top:50%;width:min(92vw,70vh);aspect-ratio:1;transform:translate(-50%,-50%);border:10px double var(--ward);border-radius:50%;background:#a9f0b426;opacity:0;pointer-events:none;transition:opacity .15s}
@@ -421,6 +423,7 @@ function cast(k, power = 1) {
   const m = k === 'fire' ? solar.ball(.62) : new THREE.Mesh(new THREE.OctahedronGeometry(.11), flat(S.col)); m.position.copy(from); scene.add(m);
   shots.push({ m, k, from, to, t: 0, d: k === 'fire' ? .55 : .38, hit, power, mine: true });
 }
+const order = (k, power) => wand.armed() ? wand.choose(k) : cast(k, power);
 function land(k, power) {
   const S = SPELL[k]; let d = S.dmg * power, clash = false;
   if (atk && S.beats === atk.k) {      // สวนเวทศัตรูด้วยธาตุที่ชนะ
@@ -781,12 +784,12 @@ C.addEventListener('pointerdown', e => { if (state !== 'fight' || ink) return; i
 C.addEventListener('pointermove', e => { if (!ink || e.pointerId !== inkId) return; ink.push([e.clientX, e.clientY]); L.setAttribute('points', ink.map(p => p.join()).join(' ')); });
 const lift = ok => e => {
   if (!ink || e.pointerId !== inkId) return; const r = ok && read(ink); ink = null; L.setAttribute('points', '');
-  if (r && r.k) cast(r.k, r.q); else if (r) say('อ่านอักขระไม่ออก ลองวาดให้ใหญ่ขึ้น', 1.4);
+  if (r && r.k) order(r.k, r.q); else if (r) say('อ่านอักขระไม่ออก ลองวาดให้ใหญ่ขึ้น', 1.4);
 };
 C.addEventListener('pointerup', lift(true)); C.addEventListener('pointercancel', lift(false));
 $('runes').innerHTML = Object.entries(SPELL).map(([k, s]) => `<button data-k="${k}" style="--k:${s.col}" aria-label="ร่าย${s.name}"><svg viewBox="-10 -10 120 120"><polyline points="${s.pts.map(p => p.map(n => (n * 100).toFixed(0)).join()).join(' ')}"/></svg>${s.name}</button>`).join('');
-$('runes').onclick = e => { const b = e.target.closest('button'); if (b) { b.blur(); cast(b.dataset.k, .65); } };
-addEventListener('keydown', e => { const k = { Digit1: 'fire', Digit2: 'ice', Digit3: 'bolt', Digit4: 'ward' }[e.code]; if (k && !e.repeat) cast(k, .65); });
+$('runes').onclick = e => { const b = e.target.closest('button'); if (b) { b.blur(); order(b.dataset.k, .65); } };
+addEventListener('keydown', e => { const k = { Digit1: 'fire', Digit2: 'ice', Digit3: 'bolt', Digit4: 'ward' }[e.code]; if (k && !e.repeat) order(k, .65); });
 
 /* ---------- มือเวท: ร่ายด้วยมือจริงหน้ากล้อง ----------
    AI หาจุดบนมือ 21 จุดในเครื่องนี้ ภาพไม่ถูกส่งออก ฉากมือใช้หน่วยเป็นพิกเซลจอและวาดทับฉากเกม
@@ -964,9 +967,9 @@ const stickFinder = () => {
   function table() { const f = blur(fg), b = blur(bg); for (let i = 0; i < 4096; i++) lut[i] = 255 * f[i] / (f[i] + b[i] + .0004); }
 
   /* ไล่ตาม: ใกล้ที่เดิมก่อน ถ้าหายค่อยค้นทั้งภาพ */
-  F.track = (vx, vy, everywhere) => {
+  F.track = (vx, vy, everywhere, spin = 0) => {
     if (!F.learned) return null; if (map.length !== w * h) map = new Uint8Array(w * h); for (let i = 0, k = 0; i < map.length; i++, k += 4) map[i] = lut[(d[k] >> 4) << 8 | (d[k + 1] >> 4) << 4 | d[k + 2] >> 4];
-    const l = F.last, best = none(), half = Math.max(1.3, l.half), an = Math.atan2(l.by - l.ay, l.bx - l.ax);
+    const l = F.last, best = none(), half = Math.max(1.3, l.half), an = Math.atan2(l.by - l.ay, l.bx - l.ax) + spin;
     if (!everywhere) {
       const reach = Math.max(long(l) * .8, 40), mx = (l.ax + l.bx) / 2 + vx, my = (l.ay + l.by) / 2 + vy;
       for (let a = -8; a <= 8; a++) { const c = Math.cos(an + a * .045), s = Math.sin(an + a * .045); for (let o = -big * .14; o <= big * .14; o += Math.max(1.5, half * .8)) strip(mx - s * o, my + c * o, c, s, reach, half, 3, best); }
@@ -1011,12 +1014,13 @@ const wand = (() => {
   const line = () => H > W ? [P0, P1] : [G0, G1], live = () => want && camOn && !skip && ['raise', 'fight', 'ending'].includes(state), guiding = () => !find.learned || lost > 8;
   const cover = () => Math.max(W / vw, H / vh), toScreen = (x, y) => { const k = cover(); return [W / 2 + (x / sw - .5) * vw * k * (flip ? -1 : 1), H / 2 + (y / sh - .5) * vh * k]; }, toImage = (x, y) => { const k = cover(); return [((x * W - W / 2) * (flip ? -1 : 1) / (vw * k) + .5) * sw, ((y * H - H / 2) / (vh * k) + .5) * sh]; };
   function look() {
-    const now = performance.now(); if (!live() || v.readyState < 2 || !v.videoWidth || v.currentTime === lastV || now < rest) return; lastV = v.currentTime; vw = v.videoWidth; vh = v.videoHeight; const k = 320 / Math.max(vw, vh); sw = Math.round(vw * k); sh = Math.round(vh * k);
+    const now = performance.now(); if (!live() || v.readyState < 2 || !v.videoWidth || (v.requestVideoFrameCallback ? !newF : v.currentTime === lastV) || now < rest) return; newF = false; lastV = v.currentTime; vw = v.videoWidth; vh = v.videoHeight; const k = 320 / Math.max(vw, vh); sw = Math.round(vw * k); sh = Math.round(vh * k);
     if (sync.width !== vw || sync.height !== vh) { sync.width = vw; sync.height = vh; } if (small.width !== sw || small.height !== sh) { small.width = sw; small.height = sh; }
     const c0 = v.srcObject && v.srcObject.getVideoTracks()[0], f = c0 && c0.getSettings ? c0.getSettings().facingMode : ''; flip = !isReal() && (f === 'user' || (!f && matchMedia('(pointer:fine)').matches));
     try { sg.drawImage(v, 0, 0, vw, vh); kg.drawImage(sync, 0, 0, sw, sh); find.image(kg.getImageData(0, 0, sw, sh).data, sw, sh); } catch (e) { rest = now + 500; return; }
     if (find.learned) follow(); if (guiding()) guide(); const c = performance.now() - now; ms += (c - ms) * .1; rest = performance.now() + (guiding() ? 90 : ms > 22 ? c * .5 : 0);
   }
+  let newF = false; if (v.requestVideoFrameCallback) { const on = () => { newF = true; v.requestVideoFrameCallback(on); }; v.requestVideoFrameCallback(on); } // อ่านภาพกล้องเฟรมละครั้งเดียว ความเร็วไม้จึงไม่เพี้ยน
   function guide() {
     const s = find.guided(...toImage(...line()[0]), ...toImage(...line()[1])); if (!s) { steady = Math.max(0, steady - .2); near = null; return; }
     if (near) { const dx = (s.ax + s.bx - near.ax - near.bx) / 2, dy = (s.ay + s.by - near.ay - near.by) / 2, a = Math.atan2(s.by - s.ay, s.bx - s.ax) - Math.atan2(near.by - near.ay, near.bx - near.ax); if (Math.hypot(dx, dy) > sw * .05 || Math.abs(Math.cos(a)) < .985) steady = 0; }
@@ -1024,15 +1028,32 @@ const wand = (() => {
     beep(500, 1300, .3, 'triangle', .12); say('คทาพร้อมแล้ว!', 1.4);
   }
   function follow() {
-    const s = find.track(vx, vy, !held && lost > .12); if (!s) { vx = vy = 0; if (held && ++miss > 3) held = false; return; }
-    miss = 0; const mx = (s.ax + s.bx) / 2, my = (s.ay + s.by) / 2; if (!held) { fresh = true; if (s.ay < s.by) find.turn(s); vx = vy = 0; } else { vx = (mx - lx) * .8; vy = (my - ly) * .8; } lx = mx; ly = my; lost = steady = 0; take(s);
+    const now = performance.now(); let s = find.track(vx, vy, !held && lost > .12, held ? turnBy : 0); if (!s && held && speed > 2) s = find.track(0, 0, true); if (!s) { turnBy = 0; gone(now); vx = vy = 0; if (held && ++miss > 3) held = false; return; }
+    miss = 0; const mx = (s.ax + s.bx) / 2, my = (s.ay + s.by) / 2; if (!held) { fresh = true; if (s.ay < s.by) find.turn(s); vx = vy = 0; } else { vx = (mx - lx) * .8; vy = (my - ly) * .8; } lx = mx; ly = my; lost = steady = 0; take(s); feel(s, now);
+  }
+  /* จับการฟาดไปข้างหน้า: ปลายไม้พุ่งเข้าหาเป้า ในภาพไม้จึงสั้นลงเร็วๆ หรือหมุนรอบมือเร็วๆ
+     คิดเทียบกับมือที่จับ แพนกล้องหรือยกแขนทั้งท่อนจึงไม่นับ ส่วนจังหวะง้างและดึงกลับ (ไม้ยาวขึ้น) นับน้อยกว่า */
+  const SWEEP = .3, RATE = 2.3; let trace = [], speed = 0, turnBy = 0, calmT = 0, sinceF = 9, pickK = 'fire', flicks = 0, hitT = 0, home = null; const apart = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+  function sweep(p) { let best = 0; for (const o of trace) { const dt = (p.t - o.t) / 1000; if (dt < .02 || dt > .3) continue; const n = Math.max(o.l, p.l * .8), a = Math.atan2(p.y, p.x) - Math.atan2(o.y, o.x), side = Math.abs(Math.atan2(Math.sin(a), Math.cos(a))) * Math.min(1, p.l / n + .25), far = (o.l - p.l) / n, d = Math.hypot(side, far > 0 ? far * 1.15 : far * .4); if (d / Math.max(dt, .06) > RATE && d > best) best = d; } return best; }
+  function feel(s, now) {
+    const x = s.bx - s.ax, y = s.by - s.ay, p = { x, y, l: Math.hypot(x, y), t: now, v: 0 }, o = trace[trace.length - 1];
+    if (o) { const dt = Math.max(.02, (now - o.t) / 1000), a = Math.atan2(y, x) - Math.atan2(o.y, o.x); p.v = Math.hypot(x - o.x, y - o.y) / Math.max(p.l, o.l) / dt; turnBy = clamp(Math.atan2(Math.sin(a), Math.cos(a)) * .8, -.5, .5); calmT = p.v < 1.6 ? calmT + dt : 0; if (now - o.t > 450) trace = []; }
+    speed = p.v; if (sinceF > .8 || (sinceF > .32 && calmT > .06)) ready = true; let d = ready ? sweep(p) : 0; if (d && home && sinceF < .8 && apart(p, home) < apart(trace[0], home)) d = 0; trace.push(p); // ดึงไม้กลับท่าเดิมไม่นับเป็นการยิง while (trace.length && now - trace[0].t > 320) trace.shift();
+    if (d > SWEEP) { if (hitT && now - hitT > 20) fling(); else if (!hitT) hitT = now; } else hitT = 0; // ต้องเห็นสองเฟรมติด กันภาพเพี้ยนแวบเดียว
+  }
+  function gone(now) { const p = trace[trace.length - 1]; if (!ready || !p || now - p.t < 60 || now - p.t > 200) return; trace.pop(); const d = sweep(p); trace.push(p); if (d > SWEEP * .7) fling(); } // ฟาดจนปลายไม้ชี้ตรงไปข้างหน้า กล้องจะมองไม่เห็นความยาว
+  let ready = true;
+  function fling() { ready = false; sinceF = calmT = hitT = 0; home = trace.reduce((a, b) => b.l > a.l * 1.12 ? b : a, trace[0]); trace = trace.slice(-1); flicks++; if (state !== 'fight') return; real = true; cast(pickK, 1); real = false; }
+  let real = false; const armed = () => want && camOn && !skip;
+  function choose(k) { // โล่ต้องทันเวทศัตรู จึงกางทันทีและไม่เปลี่ยนเวทที่ถืออยู่
+    if (k === 'ward') return cast('ward', 1); pickK = k; col = lin(SPELL[k].col); beep(520, 1040, .18, 'triangle', .12); if (state === 'fight') say(SPELL[k].name + ' พร้อม! สะบัดไม้ได้เลย', 1.3);
   }
   const A = new X3(), B = new X3(), gA = new X3(), gB = new X3(), tip = new X3(), last = new X3(), dir = new X3(), sx = new X3(), sy = new X3(), M = new THREE.Matrix4();
   function take(s) { const a = toScreen(s.ax, s.ay), b = toScreen(s.bx, s.by); gA.set(a[0], H - a[1], 0); gB.set(b[0], H - b[1], 0); if (fresh) { A.copy(gA); B.copy(gB); fresh = false; path = []; } held = true; }
 
   /* ท่าสะบัด: ง้าง ฟาด แล้วคืนท่า ส่วนโล่วนปลายคทาเป็นวง */
-  let st = 9, sl = 1, sk = 'fire', col = lin('#2ec4b6'); const turn = new THREE.Euler(), smooth = u => u * u * (3 - 2 * u);
-  function swing(k) { st = 0; sk = k; sl = k === 'ward' ? .75 : .5; col = lin(SPELL[k].col); }
+  let soft = .35, st = 9, sl = 1, sk = 'fire', col = lin('#2ec4b6'); const turn = new THREE.Euler(), smooth = u => u * u * (3 - 2 * u);
+  function swing(k) { st = 0; soft = real ? 0 : .35; sk = k; sl = k === 'ward' ? .75 : .5; col = lin(SPELL[k].col); }
   function bend(o, power) {
     if (st >= sl) return; const u = st / sl; if (calm) power *= .5;
     if (sk === 'ward') { const e = Math.sin(u * Math.PI) * power, a = u * Math.PI * 4; turn.set(-Math.sin(a) * 20 * e * D, -Math.cos(a) * 24 * e * D, 0, 'YXZ'); }
@@ -1045,11 +1066,11 @@ const wand = (() => {
   }
   let tipT = '', len = 100, fat = 1;
   function step(dt) {
-    W = innerWidth; H = innerHeight; st += dt; const go = live(), g = go && guiding(); if (!go) { held = false; steady = 0; } if (go && find.learned && !held) lost += dt;
+    W = innerWidth; H = innerHeight; st += dt; sinceF += dt; if (st > sl && armed()) col = lin(SPELL[pickK].col); const go = live(), g = go && guiding(); if (!go) { held = false; steady = 0; } if (go && find.learned && !held) lost += dt;
     if (go && state === 'raise' && g && !net) { waited += dt; if (waited > 25) { skip = true; say('ใช้คทาในจอไปก่อน กด "ทาบไม้ใหม่" ได้ทุกเมื่อ', 4); } } else if (state !== 'raise') waited = 0;
     if (go) { const live2 = held || g; v.style.transform = sync.style.transform = flip ? 'scaleX(-1)' : ''; sync.style.visibility = live2 && ms < 40 && sync.width > 1 && lastV >= 0 ? 'visible' : 'hidden'; }
     const idle = !hand.s.want && (!want || skip || !camOn) && ['fight', 'ending'].includes(state), on = held || idle; if (on !== shown) { shown = on; path = []; last.copy(tip); }
-    if (held) { const F = H / 2 / Math.tan(cam.fov * D / 2), q = clamp((gA.distanceTo(A) + gB.distanceTo(B)) / F * 14, 0, 1), k = 1 - Math.exp(-dt * (18 + 72 * q)); A.lerp(gA, k); B.lerp(gB, k); len = lay(A, B, .35); }
+    if (held) { const F = H / 2 / Math.tan(cam.fov * D / 2), q = clamp((gA.distanceTo(A) + gB.distanceTo(B)) / F * 14, 0, 1), k = 1 - Math.exp(-dt * (18 + 72 * q)); A.lerp(gA, k); B.lerp(gB, k); len = lay(A, B, soft); }
     else if (idle) { const s = Math.min(H * 1.15, W * .9), u = calm ? 0 : T; A.set(W - s * .16, (H > W ? H * .2 : s * .06) + Math.sin(u * 1.6) * s * .006, 0); B.set(A.x - s * .15 + Math.sin(u * 1.1) * s * .008, A.y + s * .36, -s * .21); len = lay(A, B, 1); }
     model.visible = orb.visible = on; if (on) shine(dt); trail.visible = on && path.length > 1; ui(go, g);
   }
@@ -1065,15 +1086,15 @@ const wand = (() => {
   function ui(go, g) {
     const play = want && ['raise', 'fight'].includes(state), e = $('wtip'), l = $('wline'); $('wre').hidden = !play || !camOn || (!skip && !find.learned); l.hidden = !go || !g || !play; e.hidden = !play || skip;
     if (!l.hidden) { const [a, b] = line(), x = a[0] * W, y = a[1] * H, dx = b[0] * W - x, dy = b[1] * H - y, n = Math.hypot(dx, dy); l.style.width = n + 'px'; l.style.transform = `translate(${x}px,${y}px) rotate(${Math.atan2(dy, dx)}rad) translateY(-50%)`; l.style.setProperty('--p', Math.min(1, steady / STEADY) * 100 + '%'); }
-    if (e.hidden) return; const t = !camOn ? 'คทาต้องเปิดกล้องก่อน' : g ? steady > 0 ? 'เจอแล้ว ถือนิ่งๆ' : 'ถือไม้หรือไม้บรรทัดให้ทาบเส้นนี้' : held ? 'กดปุ่มหรือพูดคาถาเพื่อร่ายเวท' : 'ยกไม้กลับมาหน้ากล้อง'; if (t !== tipT) e.firstElementChild.textContent = tipT = t;
+    if (e.hidden) return; const t = !camOn ? 'คทาต้องเปิดกล้องก่อน' : g ? steady > 0 ? 'เจอแล้ว ถือนิ่งๆ' : 'ถือไม้หรือไม้บรรทัดให้ทาบเส้นนี้' : held ? 'สะบัดไม้เพื่อยิง ' + SPELL[pickK].name : 'ยกไม้กลับมาหน้ากล้อง'; if (t !== tipT) e.firstElementChild.textContent = tipT = t;
   }
-  function again() { find.forget(); held = skip = false; lost = steady = miss = waited = 0; near = null; }
+  function again() { trace = []; speed = turnBy = 0; find.forget(); held = skip = false; lost = steady = miss = waited = 0; near = null; }
   function label() { $('wbtn').textContent = 'ใช้ไม้เป็นคทา: ' + (want ? 'เปิด' : 'ปิด'); $('wbtn').setAttribute('aria-pressed', want); }
   function set(x) { want = x; try { localStorage.setItem('duel-wand', x ? '1' : ''); } catch (e) {} again(); if (x && hand.s.want) hand.set(false); if (!x) { sync.style.visibility = 'hidden'; v.style.transform = sync.style.transform = ''; } label(); }
-  $('wbtn').onclick = () => { set(!want); if (!net) $('txt').textContent = want ? 'ถือมือถือมือหนึ่ง อีกมือถือแท่งยาว เช่น ไม้บรรทัด ทาบกับเส้นบนจอให้นิ่ง แล้วไม้จะกลายเป็นคทา' : HOME.txt; };
+  $('wbtn').onclick = () => { set(!want); if (!net) $('txt').textContent = want ? 'ถือมือถือมือหนึ่ง อีกมือถือแท่งยาว เช่น ไม้บรรทัด ทาบกับเส้นบนจอให้นิ่ง แล้วพูดหรือกดชื่อสกิลหนึ่งครั้งเพื่อเลือก จากนั้นสะบัดไม้เพื่อยิงได้เรื่อยๆ' : HOME.txt; };
   $('wre').onclick = again; $('hbtn').addEventListener('click', () => { if (hand.s.want && want) set(false); }); $('go').addEventListener('click', () => { if (skip) again(); });
   try { want = localStorage.getItem('duel-wand') === '1' && !hand.s.want; } catch (e) {} label();
-  return { look, step, draw, set, swing, again, wait: () => live() && !net && !find.learned, origin: () => shown ? bodyAt(tip.x, H - tip.y, .6) : null, get s() { return { want, held, shown, skip, learned: find.learned, lost, steady, ms, flip, tip: [tip.x, H - tip.y], grip: [A.x, H - A.y], path: path.length, text: tipT }; } };
+  return { look, step, draw, set, swing, again, armed, choose, wait: () => live() && !net && !find.learned, origin: () => shown ? bodyAt(tip.x, H - tip.y, .6) : null, get s() { return { pick: pickK, flicks, speed, last: trace[trace.length - 1], want, held, shown, skip, learned: find.learned, lost, steady, ms, flip, tip: [tip.x, H - tip.y], grip: [A.x, H - A.y], path: path.length, text: tipT }; } };
 })();
 
 /* ---------- สั่งเวทด้วยเสียง ----------
@@ -1154,7 +1175,7 @@ const voice = (() => {
   let step = null, draft = null, heardAt = -9, heardK = null, lastHit = null;
   function word(f) {
     if (step) return learn(f); if (!book || !want) return; const m = lastHit = match(f); if (state !== 'fight') return;
-    heardAt = T; heardK = m.k; if (!m.k) return; if (net && lock > 0) return; const c = hand.spend(); cast(m.k, .95 + c * .25); // กำมือชาร์จไว้แล้วตะโกน เวทจะแรงขึ้น
+    heardAt = T; heardK = m.k; if (!m.k) return; if (net && lock > 0) return; const c = hand.spend(); order(m.k, .95 + c * .25); // กำมือชาร์จไว้แล้วตะโกน เวทจะแรงขึ้น
   }
   function learn(f) {
     if (step.test) { const m = match(f); $('vword').textContent = m.k ? SPELL[m.k].name + '!' : 'ไม่ตรงกับคาถาไหน'; $('vword').style.color = m.k ? SPELL[m.k].col : ''; $('vhint').textContent = m.k ? 'พูดคาถาอื่นดูอีก หรือกดใช้เลย' : 'ลองพูดให้ชัดเหมือนตอนอัด'; if (m.k) beep(500, 1000, .15, 'triangle', .1); return; }
@@ -1242,7 +1263,7 @@ function tick(dt) {
   if (!$('hud').hidden) {
     width('hp', hp / hpMax * 100); width('mp', mp); width('fhp', fhp / F.hp * 100); $('ward').classList.toggle('on', ward > 0);
     const on = state === 'fight', a = on && aimed(); $('aim').classList.toggle('on', a);
-    for (const b of $('runes').children) b.classList.toggle('no', mp < SPELL[b.dataset.k].cost);
+    for (const b of $('runes').children) { b.classList.toggle('no', mp < SPELL[b.dataset.k].cost); b.classList.toggle('sel', wand.armed() && wand.s.pick === b.dataset.k); }
     if (on && sensorAt && !isReal()) { fwd.set(0, 0, -1).applyQuaternion(cam.quaternion); let r = ang - Math.atan2(fwd.x, -fwd.z); r = Math.atan2(Math.sin(r), Math.cos(r)); $('find').hidden = Math.abs(r) < .4; $('find').textContent = r > 0 ? 'อยู่ทางขวา' : 'อยู่ทางซ้าย'; $('find').style.right = r > 0 ? '10px' : ''; $('find').style.left = r > 0 ? '' : '10px'; } else $('find').hidden = true;
   } else $('ward').classList.remove('on');
 }
