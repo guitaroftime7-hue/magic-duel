@@ -8,7 +8,7 @@
 :root{--ink:#062b36;--foam:#f3fbf7;--sun:#ffc531;--p0:#3ddc6b;--p1:#ff6b57;--p2:#4aa8ff;--p3:#c98bff}
 *{box-sizing:border-box;margin:0;-webkit-tap-highlight-color:transparent}
 html,body{height:100%;overflow:hidden;background:#0c5564;color:var(--foam);font:600 17px/1.45 "Sukhumvit Set","Noto Sans Thai","Leelawadee UI",sans-serif;-webkit-user-select:none;user-select:none;touch-action:none}
-#v,#c{position:fixed;inset:0;width:100%;height:100%}
+#v,#x,#c{position:fixed;inset:0;width:100%;height:100%}
 #v{object-fit:cover}
 #hud{position:fixed;inset:0;pointer-events:none;padding:max(12px,env(safe-area-inset-top)) 12px max(14px,env(safe-area-inset-bottom));display:flex;flex-direction:column;align-items:center;gap:10px}
 #hud[hidden],#panel[hidden],[hidden]{display:none!important}
@@ -29,6 +29,7 @@ li{display:flex;align-items:center;gap:10px;padding:7px 0;border-top:1px solid #
 li i{width:16px;height:16px;border-radius:50%;background:var(--c);flex:none}
 li b{margin-left:auto;font-variant-numeric:tabular-nums}
 li em{font-style:normal;color:var(--sun);min-width:4.6em;text-align:right;font-variant-numeric:tabular-nums}
+#credit{font-size:12px;font-weight:400;line-height:1.5;margin-top:14px;color:#cfe6e2}#credit a{color:inherit}
 .row{display:flex;gap:10px;margin-top:10px}
 button,input{font:inherit;border-radius:12px;min-height:52px;padding:10px 14px}
 button{flex:1;border:0;background:var(--sun);color:var(--ink);font-weight:800;cursor:pointer}
@@ -40,6 +41,7 @@ input::placeholder{color:#ffffffa8;font-size:16px}
 </head>
 <body>
 <video id="v" playsinline muted autoplay></video>
+<canvas id="x" hidden></canvas>
 <canvas id="c" aria-label="สนามตักปลา"></canvas>
 <div id="hud" hidden><div id="pts"></div><div id="clock">45</div><div id="say" role="status" hidden></div></div>
 <div id="big" hidden></div>
@@ -49,13 +51,14 @@ input::placeholder{color:#ffffffa8;font-size:16px}
   <div id="code" hidden></div>
   <ul id="list"></ul>
   <div id="home"><div class="row"><button id="solo">ลองกับบอต</button><button id="make">สร้างห้อง</button></div><form class="row" id="join"><input id="num" inputmode="numeric" maxlength="4" autocomplete="off" placeholder="เลขห้อง" aria-label="เลขห้อง 4 หลัก"><button class="alt">เข้าห้องเพื่อน</button></form></div>
+  <p id="credit" hidden>จับตำแหน่งห้องด้วย XR Engine (8th Wall) ของ Niantic Spatial<br>Copyright © 2026 Niantic Spatial, Inc. All rights reserved. ใช้ภายใต้ <a href="https://github.com/8thwall/engine/blob/main/LICENSE" target="_blank" rel="noopener">XR Engine License Agreement</a> ให้ใช้ตามสภาพ ไม่มีการรับประกัน</p>
   <div class="row" id="lob" hidden><button id="go">เริ่มเล่น</button><button id="out" class="alt">ออก</button></div>
 </div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script>
 'use strict';
 const $ = i => document.getElementById(i), D = Math.PI / 180, V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), clamp = (v, a, b) => Math.max(a, Math.min(b, v)), now = () => performance.now() / 1000;
-const COL = ['#3ddc6b', '#ff6b57', '#4aa8ff', '#c98bff'], EYE = 1.5, WATER = .72, SEAT = 2, SIZE = .55, REACH = 2.35, POOL = 2.6, STEP = .42, BOAT = 1.12, ROUND = 45, FISH = 12, WORTH = [1, 3, -1], HOLD = 10;
+const COL = ['#3ddc6b', '#ff6b57', '#4aa8ff', '#c98bff'], EYE = 1.4, WATER = .72, SEAT = 2, SIZE = .55, REACH = 2.35, POOL = 2.6, STEP = .42, BOAT = 1.12, ROUND = 45, FISH = 12, WORTH = [1, 3, -1], HOLD = 10;
 const HOME = [$('ttl').textContent, $('txt').textContent], LEGEND = '<li>ปลาการ์ตูน<b>1 แต้ม</b></li><li>ปลาทอง<b>3 แต้ม</b></li><li>ปลาปักเป้า<b>ลบ 1 แต้ม</b></li><li>ฉลาม<b>กินปลาในน้ำ รีบช้อน!</b></li>'; $('list').innerHTML = LEGEND;
 
 /* ---------- ภาพ ---------- */
@@ -118,15 +121,46 @@ function ahead() { const a = V(0, 0, -1).applyQuaternion(cam.quaternion), b = V(
 function move(d) { goal.addScaledVector(ahead(), d); const r = Math.hypot(goal.x, goal.z) || 1, k = clamp(r, .8, POOL) / r; goal.x *= k; goal.z *= k; }
 addEventListener('devicemotion', e => { // จังหวะก้าว = แรงขึ้นลงตามแนวโน้มถ่วง ต้องเจอสองก้าวติดกันก่อนถึงเดิน กันมือสั่น
   const a = e.accelerationIncludingGravity; if (!a || a.x === null) return; const dt = clamp((e.interval > 1 ? e.interval / 1000 : e.interval) || .016, .005, .1); av.set(a.x, a.y, a.z); if (!gOk) { gv.copy(av); gOk = true; } gv.lerp(av, 1 - Math.exp(-dt / .7)); const l = gv.length() || 1; osc += (av.dot(gv) / l - l - osc) * (1 - Math.exp(-dt / .05));
-  const t = now(); if (osc < -.35) low = true; if (osc > .55 && low && t - stepAt > .28) { low = false; row = t - stepAt < 1.1 ? row + 1 : 1; stepAt = t; if (S && S.ph === 'play' && row > 1) { steps++; move(row === 2 ? STEP * 2 : STEP); } }
+  const t = now(); if (osc < -.35) low = true; if (osc > .55 && low && t - stepAt > .28) { low = false; row = t - stepAt < 1.1 ? row + 1 : 1; stepAt = t; if (S && S.ph === 'play' && row > 1 && !room.live()) { steps++; move(row === 2 ? STEP * 2 : STEP); } }
 });
 const angle = s => s / count * Math.PI * 2, at = (s, r, y) => V(Math.sin(angle(s)) * r, y, Math.cos(angle(s)) * r);
+/* ---------- รู้ตำแหน่งในห้องจริง: XR Engine (8th Wall) ดูภาพกล้องคู่กับเซนเซอร์ ใช้ไม่ได้ค่อยกลับไปนับก้าว ---------- */
+const heading = q => { const a = V(0, 0, -1).applyQuaternion(q).add(V(0, 1, 0).applyQuaternion(q)); return Math.atan2(-a.x, -a.z); };
+const room = (() => {
+  const phone = /iPhone|iPad|iPod|Android/i.test(navigator.userAgent) || (navigator.maxTouchPoints > 1 && /Mac/.test(navigator.platform)), x = $('x');
+  let state = phone ? 'off' : 'no', wait = null, at0 = -9, vid = null, limited = true, turn = 0, quota = 0, guard = true, y0 = EYE, proj = null; const rp = V(), rq = new THREE.Quaternion(), shift = V(), was = V(), tq = new THREE.Quaternion(), tv = V();
+  function load() { if (wait || !phone) return wait; return wait = new Promise((ok, no) => { const s = document.createElement('script'); s.crossOrigin = 'anonymous'; s.dataset.preloadChunks = 'slam'; s.src = 'https://cdn.jsdelivr.net/npm/@8thwall/engine-binary@1.0.0/dist/xr.js'; s.onerror = no; const go = () => XR8.loadChunk('slam').then(ok, no); window.XR8 ? go() : addEventListener('xrloaded', go, { once: true }); document.head.append(s); }).catch(e => { wait = null; throw e; }); }
+  function fit() { const k = Math.min(2, devicePixelRatio || 1); x.width = Math.round(innerWidth * k); x.height = Math.round(innerHeight * k); }
+  const lens = () => XR8.XrController.updateCameraProjectionMatrix({ cam: { pixelRectWidth: x.width, pixelRectHeight: x.height, nearClipPlane: .05, farClipPlane: 30 }, origin: { x: 0, y: EYE, z: 0 }, facing: { w: 1, x: 0, y: 0, z: 0 } });
+  async function start(asked) { // คืน true เมื่อกล้องของเครื่องยนต์ทำงานแล้ว
+    if (state === 'on') return true; if (state === 'no' || state === 'busy') return state === 'busy'; state = 'busy';
+    try {
+      await Promise.race([Promise.all([asked, load()]), new Promise((_, no) => setTimeout(no, 15000))]); x.hidden = false; fit();
+      await new Promise((ok, no) => {
+        const late = setTimeout(no, 15000); XR8.XrController.configure({ scale: 'responsive', disableWorldTracking: false }); XR8.clearCameraPipelineModules();
+        XR8.addCameraPipelineModules([XR8.GlTextureRenderer.pipelineModule(), XR8.XrController.pipelineModule(), { name: 'fish',
+          onStart: () => { lens(); clearTimeout(late); ok(); }, onException: no, onCameraStatusChange: a => { if (a.video) vid = a.video; if (a.status === 'failed') no(); },
+          onUpdate: ({ processCpuResult: c }) => { const r = c && c.reality; if (!r || !r.position || !isFinite(r.position.x)) return; rp.set(r.position.x, r.position.y, r.position.z); rq.set(r.rotation.x, r.rotation.y, r.rotation.z, r.rotation.w); limited = r.trackingStatus === 'LIMITED'; if (r.intrinsics) proj = r.intrinsics; at0 = now(); } }]);
+        XR8.run({ canvas: x });
+      }); state = 'on'; return true;
+    } catch (e) { try { XR8.stop(); XR8.clearCameraPipelineModules(); } catch (z) {} x.hidden = true; vid = null; state = 'no'; return false; }
+  }
+  const live = () => state === 'on' && now() - at0 < 1;
+  function align(p, yaw) { turn = yaw - heading(rq); tq.setFromAxisAngle(V(0, 1, 0), turn); shift.copy(p).sub(tv.copy(rp).applyQuaternion(tq)); y0 = rp.y; was.copy(p); } // จุดที่ยืนตอนเริ่มคือที่ประจำของผู้เล่น
+  function place(dt, hand, walking) { // มือบังกล้องทำให้ตำแหน่งไหลได้ จึงจำกัดความเร็วตามที่คนขยับได้จริง
+    tq.setFromAxisAngle(V(0, 1, 0), turn); tv.copy(rp).applyQuaternion(tq).add(shift); const dx = tv.x - was.x, dz = tv.z - was.z, d = Math.hypot(dx, dz), v = hand ? (walking ? 1.5 : .45) : 4; quota = Math.min(quota + v * dt, v * .3); const top = guard ? quota : 9; quota = Math.max(0, quota - d); if (d > top) { const k = 1 - top / d; shift.x -= dx * k; shift.z -= dz * k; tv.x -= dx * k; tv.z -= dz * k; } was.set(tv.x, 0, tv.z);
+    cam.position.set(tv.x, clamp(EYE + rp.y - y0, WATER + .12, 2.4), tv.z); cam.quaternion.copy(tq).multiply(rq); if (proj) { cam.projectionMatrix.fromArray(proj); cam.projectionMatrixInverse.copy(cam.projectionMatrix).invert(); } }
+  let turnT = 0; addEventListener('resize', () => { if (state !== 'on') return; clearTimeout(turnT); turnT = setTimeout(() => { const p = pos.clone(), yaw = heading(cam.quaternion); fit(); lens(); at0 = -9; const w = setInterval(() => { if (live()) { clearInterval(w); align(p, yaw); } }, 30); }, 250); });
+  return { set guard(v) { guard = v; }, phone, load, start, live, align, place, get on() { return state === 'on'; }, get limited() { return limited; }, get video() { return state === 'on' ? vid : null; }, get state() { return state; } };
+})();
+if (room.phone) { $('credit').hidden = false; room.load().catch(() => {}); }
+const feed = () => room.video || ($('v').srcObject ? $('v') : null);
 function open() { // ขอสิทธิ์ทั้งหมดจากการกดครั้งเดียว
   try { ac = ac || new (window.AudioContext || window.webkitAudioContext)(); ac.resume(); } catch (e) {}
-  const O = window.DeviceOrientationEvent; const Q = window.DeviceMotionEvent; for (const k of [O, Q]) if (k && k.requestPermission && !(sensor && gOk)) k.requestPermission().catch(() => {});
-  palms.load(); if (!$('v').srcObject && navigator.mediaDevices) navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment', width: { ideal: 1280 } }, audio: false }).then(s => { $('v').srcObject = s; $('v').play().catch(() => {}); }).catch(() => say('เปิดกล้องไม่ได้ เล่นแบบไม่มีภาพห้องไปก่อน', 4));
+  const asks = []; for (const k of [window.DeviceOrientationEvent, window.DeviceMotionEvent]) if (k && k.requestPermission && !(sensor && gOk)) asks.push(k.requestPermission().catch(() => 'denied'));
+  palms.load(); if (feed() || opening) return; opening = true; room.start(Promise.all(asks)).then(ok => ok || plain()).finally(() => { opening = false; });
 }
-
+let opening = false; const plain = () => navigator.mediaDevices && navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment', width: { ideal: 1280 } }, audio: false }).then(s => { $('v').srcObject = s; return $('v').play(); }).catch(() => say('เปิดกล้องไม่ได้ เล่นแบบไม่มีภาพห้องไปก่อน', 4));
 /* ---------- กติกา: เจ้าของห้องเป็นกรรมการ เครื่องอื่นส่งคำขอ ---------- */
 // S.f = [เจ้าของ, เลขทางว่าย, ชนิด, เวลาเริ่ม] เจ้าของ -1 ว่าง, 0-3 อยู่ในมือ, 10-13 ลงเรือแล้ว
 let S = null, role = '', me = null, players = [], lead = -1e9, sayT = 0, held = -1, heldAt = 0, asked = 0, finger = null, acts = [], actN = 0, hand = null, wasPh = '';
@@ -204,12 +238,12 @@ $('solo').onclick = solo; $('make').onclick = () => { tries = 0; make(); }; $('g
 $('join').onsubmit = e => { e.preventDefault(); const c = $('num').value.replace(/\D/g, ''); if (c.length !== 4) { $('txt').textContent = 'ใส่เลขห้องให้ครบ 4 หลัก'; return; } $('num').blur(); join(c); };
 
 /* ---------- ช้อนปลา ---------- */
-const scr = p => { const q = p.clone().project(cam); return [(q.x + 1) / 2 * innerWidth, (1 - q.y) / 2 * innerHeight, q.z]; }, px = d => innerHeight / 2 / Math.tan(cam.fov * D / 2) / d;
+const scr = p => { const q = p.clone().project(cam); return [(q.x + 1) / 2 * innerWidth, (1 - q.y) / 2 * innerHeight, q.z]; }, px = d => innerHeight / 2 * cam.projectionMatrix.elements[5] / d;
 const fishes = Array.from({ length: FISH }, () => ({ m: null, kind: -1, p: V(0, -3, 0), last: V(), s: 0, o: -1, yaw: 0, wet: true }));
 let by = '', palm = null, rest = 0; // by = ปลาอยู่กับ 'finger' (นิ้วบนจอ) หรือ 'hand' (มือจริงหน้ากล้อง)
 const ptr = () => by === 'hand' ? palm : finger;
 const overBoat = (p = ptr()) => { if (!p) return false; const c = boat.position.clone(); c.y += .16; const b = scr(c), r = Math.max(62, px(c.distanceTo(cam.position)) * .38); if (b[2] >= 1 || Math.hypot(b[0] - p.x, b[1] - p.y) >= r) return false; if (far(c)) { hint(); return false; } return true; };
-const far = p => p.distanceTo(cam.position) > REACH, hint = () => { if (now() - hintAt > 2.5) { hintAt = now(); say('ไกลไป เดินเข้าไปใกล้อีกนิด', 1.5); } };
+const far = p => p.distanceTo(cam.position) > (room.live() ? 1.9 : REACH), hint = () => { if (now() - hintAt > 2.5) { hintAt = now(); say('ไกลไป เดินเข้าไปใกล้อีกนิด', 1.5); } };
 function nearest(p, min, size) { let best = 1e9, k = -1, away = false; S.f.forEach((f, i) => { const o = fishes[i]; if (f[0] !== -1 || !o.m) return; const q = scr(o.p), r = Math.hypot(q[0] - p.x, q[1] - p.y); if (q[2] < 1 && r < Math.max(min, px(o.p.distanceTo(cam.position)) * size) && r < best) { if (far(o.p)) { away = true; return; } best = r; k = i; } }); if (k < 0 && away) hint(); return k; }
 function grab(k, who) { held = k; by = who; heldAt = asked = now(); send('grab', k); splash(fishes[k].p, 16); beep(300, 900, .12, 'triangle'); if (navigator.vibrate) try { navigator.vibrate(25); } catch (x) {} }
 function land() { const w = WORTH[S.f[held] ? S.f[held][2] : 0]; send('boat', held); say(w > 0 ? `ได้ปลา +${w}` : 'ปลาปักเป้า! −1', 1.2); w > 0 ? beep(520, 1200, .2, 'triangle', .16) : beep(240, 90, .3, 'sawtooth', .1); held = -1; hand = null; rest = now() + .35; }
@@ -224,7 +258,7 @@ addEventListener('pointerup', release); addEventListener('pointercancel', releas
 /* ---------- มือจริง: AI หาจุดบนมือในเครื่องนี้ ภาพกล้องไม่ถูกส่งออก ---------- */
 const palms = (() => {
   const LIB = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.21', MODEL = 'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task';
-  const BONES = [[0, 1], [1, 2], [2, 3], [3, 4], [5, 6], [6, 7], [7, 8], [9, 10], [10, 11], [11, 12], [13, 14], [14, 15], [15, 16], [17, 18], [18, 19], [19, 20]], CORE = [0, 5, 9, 13, 17], v = $('v'), small = document.createElement('canvas'), kg = small.getContext('2d', { willReadFrequently: true });
+  const BONES = [[0, 1], [1, 2], [2, 3], [3, 4], [5, 6], [6, 7], [7, 8], [9, 10], [10, 11], [11, 12], [13, 14], [14, 15], [15, 16], [17, 18], [18, 19], [19, 20]], CORE = [0, 5, 9, 13, 17], small = document.createElement('canvas'), kg = small.getContext('2d', { willReadFrequently: true });
   const pic = document.createElement('canvas'), g = pic.getContext('2d'), tex = new THREE.CanvasTexture(pic), over = new THREE.Scene(), oc = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1); tex.minFilter = THREE.LinearFilter; tex.generateMipmaps = false; tex.encoding = THREE.sRGBEncoding;
   over.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthTest: false, depthWrite: false })));
   let ai = null, wait = null, bad = false, lastV = -1, stamp = 0, ms = 40, pause = 0, seen = -9, hands = [], dwell = 0, near = -1, over2 = 0, drawn = false, runs = 0;
@@ -232,9 +266,9 @@ const palms = (() => {
     if (ai || wait) return; bad = false; wait = (async () => { const m = await import(LIB + '/vision_bundle.mjs'), files = await m.FilesetResolver.forVisionTasks(LIB + '/wasm'), n = await m.HandLandmarker.createFromOptions(files, { baseOptions: { modelAssetPath: MODEL, delegate: 'CPU' }, runningMode: 'VIDEO', numHands: 2 }), k = document.createElement('canvas'); k.width = k.height = 64; k.getContext('2d').fillRect(0, 0, 64, 64); n.detectForVideo(k, stamp = performance.now()); ai = n; })().catch(() => { bad = true; }).finally(() => { wait = null; });
   }
   function look() {
-    if (!ai || v.readyState < 2 || !v.videoWidth || v.currentTime === lastV || performance.now() < pause) return; lastV = v.currentTime; const w = v.videoWidth, h = v.videoHeight, k = 400 / Math.max(w, h), sw = Math.round(w * k), sh = Math.round(h * k); if (small.width !== sw || small.height !== sh) { small.width = sw; small.height = sh; }
+    const v = feed(); if (!ai || !v || v.readyState < 2 || !v.videoWidth || v.currentTime === lastV || performance.now() < pause) return; lastV = v.currentTime; const w = v.videoWidth, h = v.videoHeight, k = 400 / Math.max(w, h), sw = Math.round(w * k), sh = Math.round(h * k); if (small.width !== sw || small.height !== sh) { small.width = sw; small.height = sh; }
     kg.drawImage(v, 0, 0, sw, sh); const t = performance.now(); let r; try { r = ai.detectForVideo(small, stamp = Math.max(stamp + 1, t)); } catch (e) { pause = t + 500; return; } runs++;
-    const c = performance.now() - t; ms += (c - ms) * .1; pause = performance.now() + c * .7; const W = innerWidth, H = innerHeight, z = Math.max(W / w, H / h); // ภาพกล้องถูกครอบให้เต็มจอ
+    const c = performance.now() - t; ms += (c - ms) * .1; pause = performance.now() + c * (room.on ? 1.1 : .7); const W = innerWidth, H = innerHeight, z = Math.max(W / w, H / h); // ภาพกล้องถูกครอบให้เต็มจอ
     const list = (r.landmarks || []).map(l => { const p = l.map(q => [W / 2 + (q.x - .5) * w * z, H / 2 + (q.y - .5) * h * z]), s = Math.max(Math.hypot(p[0][0] - p[9][0], p[0][1] - p[9][1]), Math.hypot(p[5][0] - p[17][0], p[5][1] - p[17][1]) * 1.3); return { p, s, c: CORE.reduce((a, i) => [a[0] + p[i][0] / 5, a[1] + p[i][1] / 5], [0, 0]) }; }).filter(o => o.s > Math.min(W, H) * .11).sort((a, b) => b.s - a.s); // มือเล็กคือมือเพื่อนฝั่งตรงข้าม
     if (list[1] && (list[1].s < list[0].s * .6 || Math.hypot(list[1].c[0] - list[0].c[0], list[1].c[1] - list[0].c[1]) > list[0].s * 3)) list.length = 1; if (!list.length) return; seen = now();
     list.forEach(o => { const old = hands.find(q => !q.used && Math.hypot(q.c[0] - o.c[0], q.c[1] - o.c[1]) < o.s * 2.5); if (old) { old.used = true; o.d = old.d; } else o.d = o.p.map(q => [...q]); }); hands = list;
@@ -251,15 +285,17 @@ const palms = (() => {
     if (held >= 0 && by === 'hand') { if (!palm) { if (now() - seen > .9) slip('มือหลุดกล้อง ปลาหนีไปแล้ว!'); } else if (overBoat()) { if ((over2 += dt) > .12) { over2 = 0; land(); } } else over2 = 0; return; }
     if (!palm || held >= 0 || finger || now() < rest) { dwell = 0; near = -1; return; } const k = nearest(palm, Math.max(38, palm.s * .55), .12); if (k !== near) { near = k; dwell = 0; } else if (k >= 0 && (dwell += dt) > (S.f[k][2] === 2 ? .5 : .1)) { dwell = 0; near = -1; grab(k, 'hand'); } // ปลาปักเป้าต้องจ่อนานกว่า กันโดนโดยไม่ตั้งใจ
   }
-  return { load, step, over, oc, get on() { return hands.length > 0; }, get info() { return { ready: !!ai, bad, ms: Math.round(ms), n: hands.length, runs, palm }; }, tip: () => !v.srcObject ? 'แตะปลาค้างไว้ แล้วลากไปปล่อยลงเรือกลางวง' : ai ? 'ยื่นมือไปช้อนปลา แล้วพาไปที่เรือกลางวง' : bad ? 'จับมือไม่ได้ ใช้นิ้วแตะปลาแล้วลากไปที่เรือแทน' : 'กำลังโหลดตัวจับมือ ใช้นิ้วแตะปลาไปก่อนได้' };
+  return { load, step, over, oc, get on() { return hands.length > 0; }, get info() { return { ready: !!ai, bad, ms: Math.round(ms), n: hands.length, runs, palm }; }, tip: () => !feed() ? 'แตะปลาค้างไว้ แล้วลากไปปล่อยลงเรือกลางวง' : ai ? 'ยื่นมือไปช้อนปลา แล้วพาไปที่เรือกลางวง' : bad ? 'จับมือไม่ได้ ใช้นิ้วแตะปลาแล้วลากไปที่เรือแทน' : 'กำลังโหลดตัวจับมือ ใช้นิ้วแตะปลาไปก่อนได้' };
 })();
 /* ---------- วาดทุกเฟรม ---------- */
-let last = now(), chipKey = '', bigWas = '';
+let wasReal = false, weakAt = -9, clearAt = 0, last = now(), chipKey = '', bigWas = '';
 function frame() {
   requestAnimationFrame(frame); const n = now(), dt = Math.min(.05, n - last); last = n; const t = T(), ph = S ? S.ph : 'menu';
-  if (ph !== wasPh) { if (ph === 'count' || ph === 'end' || ph === 'play') view(); if (ph === 'count') { held = -1; hand = null; say('หันหน้าเข้ากลางวง', 3); } if (ph === 'play') { say(palms.tip(), 3.5); beep(600, 1300, .3, 'square', .07); } if (ph === 'end') { held = -1; hand = null; beep(900, 300, .6, 'triangle', .14); } wasPh = ph; }
-  if (sensor && ph !== 'play' && ph !== 'end') face();
-  if (ph !== 'play' && ph !== 'end') goal.copy(pos.copy(at(seat, SEAT, 0))); pos.lerp(goal, 1 - Math.exp(-dt * 5)); cam.position.set(pos.x, EYE, pos.z); Q0.setFromAxisAngle(UP, angle(seat) + (sensor ? off : dragYaw)); sensor ? cam.quaternion.copy(raw) : cam.quaternion.setFromEuler(e3.set(dragPitch, 0, 0, 'YXZ')); cam.quaternion.premultiply(Q0); cam.updateMatrixWorld();
+  if (ph !== wasPh) { if (ph === 'count' || ph === 'end' || ph === 'play') view(); if (ph === 'count') { held = -1; hand = null; say(S.round > 1 ? 'กลับไปยืนที่เดิม หันหน้าเข้ากลางวง' : 'ยืนห่างกลางวงสองก้าว แล้วหันหน้าเข้าหากัน', 3); } if (ph === 'play') { say(palms.tip(), 3.5); beep(600, 1300, .3, 'square', .07); } if (ph === 'end') { held = -1; hand = null; beep(900, 300, .6, 'triangle', .14); } wasPh = ph; }
+  const calm = ph !== 'play' && ph !== 'end', real = room.live(); if (sensor && calm) face();
+  if (real) { if (calm) room.align(at(seat, SEAT, 0), angle(seat)); room.place(dt, palms.on, now() - stepAt < .9); if (!palms.on) clearAt = n; else if (ph === 'play' && n - clearAt > 5) { clearAt = n; say('ลดมือลงแป๊บ ให้กล้องเห็นพื้นห้อง', 1.6); } goal.copy(pos.set(cam.position.x, 0, cam.position.z)); if (sensor) off = heading(cam.quaternion) - angle(seat) - heading(raw); }
+  else { if (wasReal) cam.updateProjectionMatrix(); if (calm) goal.copy(pos.copy(at(seat, SEAT, 0))); pos.lerp(goal, 1 - Math.exp(-dt * 5)); cam.position.set(pos.x, EYE, pos.z); Q0.setFromAxisAngle(UP, angle(seat) + (sensor ? off : dragYaw)); sensor ? cam.quaternion.copy(raw) : cam.quaternion.setFromEuler(e3.set(dragPitch, 0, 0, 'YXZ')); cam.quaternion.premultiply(Q0); }
+  wasReal = real; cam.updateMatrixWorld(); if (room.on && room.limited && ph === 'play' && n - weakAt > 4) { weakAt = n; say('ส่ายมือถือช้าๆ ให้กล้องเห็นพื้นห้อง', 2); }
   water.material.uniforms.t.value = n;
   palms.step(dt, ph); const grip = ptr();
   if (held >= 0 && grip) { // ปลาอยู่ในมือ ลอยอยู่ใต้ปลายนิ้ว
@@ -286,7 +322,7 @@ function frame() {
   gl.autoClear = true; gl.render(scene, cam); if (palms.on) { gl.autoClear = false; gl.render(palms.over, palms.oc); if (held >= 0 && by === 'hand') { gl.clearDepth(); cam.layers.set(1); gl.render(scene, cam); cam.layers.set(0); } } // มือทับน้ำ แล้วปลาทับมือ
 }
 const demo = Array.from({ length: 7 }, () => newFish(0)); view(); frame();
-window.party = { pos, get steps() { return steps; }, sharkAt, swim, T, palms, get by() { return by; }, get S() { return S; }, get seat() { return seat; }, get held() { return held; }, get role() { return role; }, get code() { return code; }, players: () => players, fishes, scr, boat, cam, get hand() { return hand; } };
+window.party = { room, pos, get steps() { return steps; }, sharkAt, swim, T, palms, get by() { return by; }, get S() { return S; }, get seat() { return seat; }, get held() { return held; }, get role() { return role; }, get code() { return code; }, players: () => players, fishes, scr, boat, cam, get hand() { return hand; } };
 </script>
 </body>
 </html>
