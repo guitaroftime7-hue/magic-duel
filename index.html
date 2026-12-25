@@ -270,40 +270,56 @@ function dotTex() { if (dotT) return dotT; const k = document.createElement('can
 /* ---------- เดินและวิ่ง ---------- */
 const P = { x: 0, z: -3.1 }, vel = { x: 0, z: 0 }, goal = { x: 0, z: -3.1, run: false }; let face = 0;
 const KNEE = new THREE.Vector3(0, .15, 1), ELBOW = new THREE.Vector3(0, -.35, -1), clamp = (v, a, b) => Math.max(a, Math.min(b, v)), turn = a => Math.atan2(Math.sin(a), Math.cos(a));
-function stand() { P.x = goal.x = 0; P.z = goal.z = -DIST; vel.x = vel.z = 0; face = 0; }
+const DG = { lead: .08, go: .6, len: 1, far: .62 }, mj = u => { u = clamp(u, 0, 1); return u * u * u * (u * (6 * u - 15) + 10); }; let dg = null;
+function dodgeMove(dt) {
+  const u = foe.userData, b = DG.far * mj(((dg.t += dt) - DG.lead) / DG.go), k = Math.exp(-dt * 12), look = Math.atan2(-P.x, -P.z), t = dg.t;
+  vel.x *= k; vel.z *= k; P.x += vel.x * dt + dg.x * (b - dg.b); P.z += vel.z * dt + dg.z * (b - dg.b); dg.v = dt ? (b - dg.b) / dt : 0; dg.b = b;
+  dg.e = mj(t / .24) * (1 - mj((t - .45) / .55)); dg.lean = .36 * mj((t - .03) / .3) * (1 - mj((t - .36) / .36)) - .07 * Math.sin(Math.PI * clamp((t - .68) / .32, 0, 1));
+  face += turn(look - face) * Math.min(1, dt * 7); u.sp = Math.hypot(vel.x, vel.z); pose(u, dt, u.sp / SIZE, turn(look - face), state === 'fight' && mode === 'tell');
+  if (t >= DG.len) { dg = null; goal.x = P.x; goal.z = P.z; goal.run = false; }
+}
+function stand() { dg = null; P.x = goal.x = 0; P.z = goal.z = -DIST; vel.x = vel.z = 0; face = 0; }
 function pickGoal() {
   goal.run = Math.random() < .5 + round * .15; const side = Math.abs(ang) > .5 ? -Math.sign(ang) : pick([-1, 1]);
   const a = clamp(ang + side * (goal.run ? rnd(.9, 1.35) : rnd(.4, .8)), -1.1, 1.1), r = rnd(2.9, 4.3); goal.x = Math.sin(a) * r; goal.z = -Math.cos(a) * r;
 }
 function stroll(dt) {
+  if (dg) return dodgeMove(dt);
   const u = foe.userData, tx = goal.x - P.x, tz = goal.z - P.z, d = Math.hypot(tx, tz), still = ['raise', 'ending', 'over'].includes(state) || (state === 'fight' && mode === 'tell');
-  const top = dash > 0 ? 3.6 : goal.run ? 2.5 : 1.15, v = still || d < .1 ? 0 : Math.min(top, d * (dash > 0 ? 9 : goal.run ? 4 : 2.4) + .1) * (chill ? .5 : 1) * (u.hit > 0 ? .3 : 1), k = Math.min(1, dt * (dash > 0 ? 18 : 5));
+  const top = goal.run ? 2.5 : 1.15, v = still || d < .1 ? 0 : Math.min(top, d * (goal.run ? 4 : 2.4) + .1) * (chill ? .5 : 1) * (u.hit > 0 ? .3 : 1), k = Math.min(1, dt * 5);
   vel.x += (d ? tx / d * v : 0) * k - vel.x * k; vel.z += (d ? tz / d * v : 0) * k - vel.z * k; P.x += vel.x * dt; P.z += vel.z * dt;
-  const sp = Math.hypot(vel.x, vel.z), look = Math.atan2(-P.x, -P.z); face += turn((sp > .25 && !still && !dash ? Math.atan2(vel.x, vel.z) : state === 'menu' ? look + .35 : look) - face) * Math.min(1, dt * 7);
+  const sp = Math.hypot(vel.x, vel.z), look = Math.atan2(-P.x, -P.z); face += turn((sp > .25 && !still ? Math.atan2(vel.x, vel.z) : state === 'menu' ? look + .35 : look) - face) * Math.min(1, dt * 7);
   u.sp = sp; pose(u, dt, sp / SIZE, turn(look - face), state === 'fight' && mode === 'tell');
 }
 function pose(u, dt, sp, look, casting) {
   const run = clamp((sp - 1.4) / 1, 0, 1), mv = clamp(sp / .45, 0, 1), stride = (.75 + .55 * Math.min(1, sp / 1.2)) + run * 1.15, st = .62 - .25 * run, A = stride * st / 2 * mv, was = u.ph;
   u.ph = (u.ph + sp * dt / stride) % 1; u.cast += ((casting ? 1 : 0) - u.cast) * Math.min(1, dt * 7);
-  const c = u.cast, mid = Math.cos(4 * Math.PI * (u.ph - st / 2)), hip = .9 - .015 * mv - .06 * run - .05 * c + mid * (.016 * (1 - run) - .032 * run) * mv + (1 - mv) * Math.sin(T * 1.8) * .005;
+  const c = u.cast, mid = Math.cos(4 * Math.PI * (u.ph - st / 2)), hip = .9 - (dg ? .13 * dg.e : 0) - .015 * mv - .06 * run - .05 * c + mid * (.016 * (1 - run) - .032 * run) * mv + (1 - mv) * Math.sin(T * 1.8) * .005;
   const h = Math.hypot(vel.x, vel.z) || 1, cs = Math.cos(face), sn = Math.sin(face), dx = (vel.x * cs - vel.z * sn) / h, dz = (vel.x * sn + vel.z * cs) / h, sway = Math.sin(2 * Math.PI * (u.ph - st / 2 + .25)) * .022 * mv * (1 - run);
+  if (dg) { dg.lx = dg.x * cs - dg.z * sn; dg.lz = dg.x * sn + dg.z * cs; }
   u.legs.forEach((L, i) => {
     const p = (u.ph + i * .5) % 1; let f, lift = 0, tip = 0;
     if (p < st) f = A - 2 * A * p / st; else { const q = (p - st) / (1 - st), s = q * q * (3 - 2 * q); f = -A + 2 * A * s; lift = Math.sin(Math.PI * Math.pow(q, .8)) * (.09 + .24 * run) * mv; tip = Math.sin(2 * Math.PI * q) * (.35 + .4 * run) * mv; }
     const w = .095 * (1 - .35 * mv) + .06 * c; L.a.set(L.s * .085 + sway, hip - .02, 0); L.b.set(L.s * w + dx * f, .09 + lift, dz * f + (1 - mv) * L.s * (.03 + .13 * c));
+    if (dg) {
+      const lead = L.s * dg.lx >= 0, q = clamp((dg.t - (lead ? .1 : .36)) / (lead ? .3 : .36), 0, 1), o = (DG.far * q * q * (3 - 2 * q) - dg.b) / SIZE; L.b.x += dg.lx * o; L.b.z += dg.lz * o; L.b.y += Math.sin(Math.PI * q) * .1;
+      if (q === 1 && !dg[lead]) { dg[lead] = true; beep(lead ? 110 : 90, 40, .09, 'triangle', .3 / Math.hypot(P.x, P.z)); spark(ba.set(P.x + dg.x * (lead ? .2 : -.2), .04, P.z + dg.z * (lead ? .2 : -.2)), '#d9c3a0', 5, .5, .4, .3); }
+    }
     bend(L.up, L.lo, L.a, L.b, THIGH, SHIN, KNEE); L.foot.position.copy(L.b); L.foot.rotation.x = tip;
     if (mv > .6 && state === 'fight' && ((was + i * .5) % 1) > .8 && p < .2) { const far = Math.hypot(P.x, P.z); beep(95 + run * 25, 45, .07, 'triangle', .3 / far); if (run > .5) spark(ba.set(P.x, .05, P.z), '#d9c3a0', 3, .5, .35, .3); }
   });
   const sw = Math.sin(2 * Math.PI * (u.ph + .25 - st / 2 + .25)), t = u.tor; t.position.set(sway, hip + .07, 0); t.rotation.set(.03 * mv + .2 * run - .06 * c + Math.max(0, u.hit || 0) * -.7, -sw * (.1 + .12 * run) * mv, 0);
-  u.head.rotation.set(-.12 * run, clamp(look, -1.1, 1.1) * .85 + sw * .08 * mv, 0);
+  if (dg) { t.rotation.x += dg.lz * dg.lean + .16 * dg.e; t.rotation.z -= dg.lx * dg.lean; }
+  u.head.rotation.set(-.12 * run - (dg ? .12 * dg.e : 0), clamp(look, -1.1, 1.1) * .85 + sw * .08 * mv, dg ? dg.lx * dg.lean * .6 : 0);
   u.arms.forEach(R => {
     const s = R.s, k = sw * s * mv; // แขนแกว่งสวนกับขาข้างเดียวกัน
     if (s < 0) R.w.set(-.27 + run * .05 - c * .12, -.06 + run * .22 + Math.abs(k) * .05 + c * .32 + (run * k * .1), .07 + k * (.2 + .13 * run) + run * .1 + c * .3);
     else R.w.set(.31, .06 + run * .06 + c * .1, .2 + k * .07 + c * .2);
+    if (dg) { R.w.x += s * .13 * dg.e; R.w.y += .1 * dg.e; }
     R.b.lerp(R.w, Math.min(1, dt * 16)); bend(R.up, R.lo, R.a, R.b, UPARM, FOREARM, ELBOW); R.hand.position.copy(R.b);
   });
   u.staff.position.copy(u.arms[1].b); u.staff.rotation.set(.1 + run * .45 - c * .05 - t.rotation.x, 0, -.06 - run * .12 - c * .34);
-  u.cape.rotation.x = .1 + mv * .12 + run * .42 + (calm ? 0 : Math.sin(T * (4 + run * 8)) * (.02 + .06 * run)); const cp = u.cl.geometry.attributes.position;
+  u.cape.rotation.z += ((dg ? -dg.lx * dg.v * .16 : 0) - u.cape.rotation.z) * Math.min(1, dt * 7); u.cape.rotation.x = .1 + mv * .12 + run * .42 + (calm ? 0 : Math.sin(T * (4 + run * 8)) * (.02 + .06 * run)); const cp = u.cl.geometry.attributes.position;
   for (let i = 0; i < cp.count; i++) { const y = -cp.getY(i); cp.setZ(i, calm ? 0 : Math.sin(y * 6 - T * (3 + run * 11) + cp.getX(i) * 3) * y * (.03 + .1 * run)); } cp.needsUpdate = true;
 }
 const circTex = (() => {
@@ -422,26 +438,27 @@ function cast(k, power = 1) {
   }
   beep(k === 'fire' ? 220 : 900, k === 'fire' ? 90 : 500, .35, k === 'fire' ? 'sawtooth' : 'sine', .12);
   const m = k === 'fire' ? solar.ball(.62) : new THREE.Mesh(new THREE.OctahedronGeometry(.11), flat(S.col)); m.position.copy(from); scene.add(m);
-  const slid = hit && foeDodge(); if (slid) { hit = false; to.sub(from).multiplyScalar(1.3).add(from); } shots.push({ m, k, from, to, slid, t: 0, d: k === 'fire' ? .55 : .38, hit, power, mine: true });
+  const slid = hit && foeDodge(); if (slid) { hit = false; to.sub(from).multiplyScalar(1.3).add(from); } shots.push({ m, k, from, to, slid, t: 0, d: slid ? (k === 'fire' ? .88 : .8) : k === 'fire' ? .55 : .38, hit, power, mine: true });
 }
 /* ---------- หลบเวท ----------
    ตอนลูกเวทกำลังพุ่งมา ก้าวไปข้างๆ หรือเอียงตัวพร้อมมือถือ ถ้าไม่มีเซนเซอร์ให้ปัดจอซ้ายหรือขวา (ใช้มานา) */
 const DODGE = { cd: 2.2, hold: .6, speed: .42, roll: .27, swipe: 12, foe: [.2, .32, .45] }, side3 = new THREE.Vector3();
-let dodgeT = 0, dodgeCd = 0, slide = 0, slideTo = 0, latV = 0, rollBase = 0, motionAt = 0, rollAt = 0, dodged = 0, foeCd = 0, dash = 0, dashDir = 1, rollD = 0;
+let dodgeT = 0, dodgeCd = 0, slide = 0, slideTo = 0, latV = 0, rollBase = 0, motionAt = 0, rollAt = 0, dodged = 0, foeCd = 0, rollD = 0, slideV = 0; const slideAt = new THREE.Vector3(1, 0, 0);
 const incoming = () => state === 'fight' && shots.some(s => !s.mine && !s.slip), rightOf = () => { side3.set(1, 0, 0).applyQuaternion(cam.quaternion); side3.y = 0; return side3.normalize(); };
 function sidestep(dir, cost = 0) {
   if (state !== 'fight' || dodgeCd > 0) return false; if (mp < cost) { say('มานาไม่พอ รอสักครู่', 1.2); return false; }
-  mp -= cost; dodgeCd = DODGE.cd; dodgeT = DODGE.hold; slideTo = dir * .42; latV = 0; beep(700, 260, .22, 'sine', .1);
-  for (const s of shots) if (!s.mine) { s.slip = true; s.to = s.to.clone().addScaledVector(rightOf(), -dir * .8); } // ลูกเวทพุ่งผ่านข้างตัวไป
+  mp -= cost; dodgeCd = DODGE.cd; dodgeT = DODGE.hold; slideTo = dir * .45; slideAt.copy(rightOf()); latV = 0; beep(700, 260, .22, 'sine', .1);
+  for (const s of shots) if (!s.mine) { s.slip = true; s.t0 = s.t; s.base = s.to.clone(); s.off = slideAt.clone().multiplyScalar(-dir * .3); } // ลูกเวทพุ่งผ่านข้างตัวไป
   return true;
 }
 function slipped(s) {
-  dodged++; stat.dodge = (stat.dodge || 0) + 1; mp = Math.min(100, mp + 8); beep(600, 1300, .2, 'triangle', .12); say('หลบได้!', 1.3); const a = atk; atk = null;
+  dodged++; stat.dodge = (stat.dodge || 0) + 1; mp = Math.min(100, mp + 8); beep(900, 160, .28, 'sine', .14); say('หลบได้!', 1.3); const a = atk; atk = null;
   if (net) { mode = 'rest'; fT = .15; if (a) netTell(a.n, 'dodge'); netPush(); }
 }
 function dodgeStep(dt) {
-  dodgeT = Math.max(0, dodgeT - dt); dodgeCd = Math.max(0, dodgeCd - dt); foeCd = Math.max(0, foeCd - dt); dash = Math.max(0, dash - dt); if (!dodgeT) slideTo = 0;
-  slide += (slideTo - slide) * Math.min(1, dt * (slideTo ? 14 : 4)); rightOf(); cam.position.set(side3.x * slide, EYE, side3.z * slide);
+  dodgeT = Math.max(0, dodgeT - dt); dodgeCd = Math.max(0, dodgeCd - dt); foeCd = Math.max(0, foeCd - dt); if (!dodgeT) slideTo = 0;
+  const w = slideTo ? 9.5 : 4.5, n = Math.ceil(dt / .008), h = dt / n; for (let i = 0; i < n; i++) { slideV += (w * w * (slideTo - slide) - 2 * w * slideV) * h; slide += slideV * h; }
+  cam.position.set(slideAt.x * slide, EYE - Math.min(.06, Math.abs(slideV) * .04), slideAt.z * slide);
   for (const s of shots) if (!s.mine && !s.warn) { s.warn = true; if (dodged < 3) say('ลูกเวทมาแล้ว! โยกตัวหลบ!', 1.1); }
 }
 addEventListener('devicemotion', e => { // ความเร็วด้านข้างของตัวคนถือ
@@ -455,8 +472,9 @@ function rollCheck() { // เอียงตัวเร็วๆ
   const d = r - rollBase; rollBase += d * (1 - Math.exp(-dt / .8)); rollD = d; weave();
 }
 function foeDodge() { // บอตหลบได้เฉพาะตอนไม่ได้ร่าย ไม่โดนแช่แข็ง และหลบ Thunder ไม่ทัน
-  if (net || mode === 'tell' || chill > 0 || foeCd > 0 || Math.random() > DODGE.foe[round]) return false; foeCd = 3; dash = .55; moveT = 1.2;
-  const s = Math.abs(ang) > .35 ? -Math.sign(ang) : pick([-1, 1]), r = Math.hypot(P.x, P.z), a = ang + s * 1 / r; goal.x = Math.sin(a) * r; goal.z = -Math.cos(a) * r; goal.run = true; dashDir = s; return true;
+  if (net || mode === 'tell' || chill > 0 || foeCd > 0 || Math.random() > DODGE.foe[round]) return false; foeCd = 3; moveT = 1.7;
+  const a = Math.atan2(P.x, -P.z), x = Math.cos(a), z = Math.sin(a), v = vel.x * x + vel.z * z, s = Math.abs(a) > .8 ? -Math.sign(a) : Math.abs(v) > .4 ? Math.sign(v) : pick([-1, 1]);
+  dg = { t: 0, b: 0, v: 0, x: x * s, z: z * s, lx: 0, lz: 0, e: 0, lean: 0 }; return true;
 }
 const order = (k, power) => wand.armed() ? wand.choose(k) : cast(k, power);
 function land(k, power) {
@@ -1280,7 +1298,7 @@ function tick(dt) {
     if (u.pop !== undefined && u.pop < 1) u.pop = Math.min(1, u.pop + dt * 1.8);
     foe.scale.setScalar(Math.max(.001, (u.pop === undefined ? 1 : u.pop) * SIZE)); if (u.hit > 0) u.hit -= dt;
     // แพ้แล้วทรุดล้มหงายหลัง
-    u.fall += ((won && (state === 'ending' || state === 'over') ? 1 : 0) - u.fall) * Math.min(1, dt * 4); u.body.rotation.x = -1.45 * u.fall; u.body.position.y = .16 * u.fall; u.lean = (u.lean || 0) + ((dash > .12 ? -dashDir * .42 : 0) - (u.lean || 0)) * Math.min(1, dt * 12); u.body.rotation.z = u.lean;
+    u.fall += ((won && (state === 'ending' || state === 'over') ? 1 : 0) - u.fall) * Math.min(1, dt * 4); u.body.rotation.x = -1.45 * u.fall; u.body.position.y = .16 * u.fall;
     const tell = mode === 'tell' && state === 'fight';
     const k = atk ? atk.k : F.el; u.orb.material.color.set(SPELL[k].col).convertSRGBToLinear(); u.orb.scale.setScalar(tell ? 1 + (1 - fT / F.tell) * 1.6 : 1);
     foe.updateMatrixWorld(true); glow.color.set(SPELL[k].col); glow.intensity = tell ? 2.2 : .6; glow.position.copy(orbPos());
@@ -1289,9 +1307,9 @@ function tick(dt) {
   }
   realView(dt);
   for (const s of [...shots]) {
-    if (!shots.includes(s)) continue; s.t += dt / s.d; if (!s.mine) { if (!s.slip) s.to.copy(cam.position).y -= .15; } else if (s.hit) s.to.copy(chest());
-    s.m.position.lerpVectors(s.from, s.to, Math.min(1, s.t)); s.m.position.y += Math.sin(Math.min(1, s.t) * 3.14) * .16; s.m.userData.sun ? solar.fly(s.m, Math.min(1, s.t), dt) : s.m.rotation.y += dt * 9; spark(s.m.position, SPELL[s.k].col, 2, .35, .4);
-    if (s.t >= 1) { if (s.m.userData.sun && s.mine && s.hit) solar.burst(s.m.position); scene.remove(s.m); shots.splice(shots.indexOf(s), 1); if (s.mine) { if (s.hit && state === 'fight' && !net) land(s.k, s.power);   else if (s.slid && state === 'fight') say('หลบได้! ลองยิงตอนกำลังร่าย', 1.3); } else if (state === 'fight') s.slip ? slipped(s) : enemyHit(s.k); }
+    if (!shots.includes(s)) continue; s.t += dt / s.d; if (!s.mine) { if (!s.slip) s.to.copy(cam.position).y -= .15; else s.to.copy(s.base).addScaledVector(s.off, mj((s.t - s.t0) / Math.max(.3, 1 - s.t0))); } else if (s.hit) s.to.copy(chest());
+    s.m.position.lerpVectors(s.from, s.to, Math.min(s.slip ? 1.3 : 1, s.t)); s.m.position.y += Math.sin(Math.min(1, s.t) * 3.14) * .16; s.m.userData.sun ? solar.fly(s.m, Math.min(1, s.t), dt) : s.m.rotation.y += dt * 9; spark(s.m.position, SPELL[s.k].col, 2, .35, .4);
+    if (s.slip && s.t >= 1 && !s.past) { s.past = true; if (state === 'fight') slipped(s); } if (s.t >= (s.slip ? 1.3 : 1)) { if (s.m.userData.sun && s.mine && s.hit) solar.burst(s.m.position); scene.remove(s.m); shots.splice(shots.indexOf(s), 1); if (s.mine) { if (s.hit && state === 'fight' && !net) land(s.k, s.power);   else if (s.slid && state === 'fight') say('หลบได้! ลองยิงตอนกำลังร่าย', 1.3); } else if (state === 'fight') s.slip ? 0 : enemyHit(s.k); }
   }
   solar.step(dt, shots.some(s => s.m.userData.sun));
   for (let i = 0; i < N; i++) { const q = pv[i]; if (q.l > 0) { q.l -= dt; q.y -= dt * 1.1; pp[i * 3] += q.x * dt; pp[i * 3 + 1] += q.y * dt; pp[i * 3 + 2] += q.z * dt; } const f = q.l > 0 ? q.l / q.m : 0; pc[i * 4] = q.r || 0; pc[i * 4 + 1] = q.g || 0; pc[i * 4 + 2] = q.b || 0; pc[i * 4 + 3] = f; }
@@ -1318,7 +1336,7 @@ $('go').addEventListener('click', async () => {
   try { if (!document.fullscreenElement) await document.documentElement.requestFullscreen(); await screen.orientation.lock('portrait'); } catch (e) {}
 });
 requestAnimationFrame(loop);
-window.duel = { sidestep, get dodge() { return { dodgeT, dodgeCd, slide, latV, dodged, dash, inc: incoming(), shots: shots.map(s => [s.k, !!s.mine, !!s.slip, !!s.slid, s.t]) }; }, tick, cast, read, hand, wand, solar, stickFinder, voice, render() { gl.render(scene, cam); hand.draw(); wand.draw(); }, tg, seen, get eye() { return !!eye; }, get cam() { return camOn; }, get s() { return { net: net && { st: net.st, role: net.role, code: net.code, q: net.q.length }, lock, ward, state, round, hp, mp, fhp, mode, fT, P: { ...P }, sp: foe.userData.sp, u: foe.userData, goal, atk: atk && atk.k, ang, off, won, stat, sensor: !!sensorAt }; } };
+window.duel = { sidestep, get dodge() { return { dodgeT, dodgeCd, slide, latV, dodged, dash: !!dg, at: [P.x, P.z], foe, chest: chest(), balls: shots.map(s => s.m.position.toArray()), foeDodge, inc: incoming(), shots: shots.map(s => [s.k, !!s.mine, !!s.slip, !!s.slid, s.t]) }; }, tick, cast, read, hand, wand, solar, stickFinder, voice, render() { gl.render(scene, cam); hand.draw(); wand.draw(); }, tg, seen, get eye() { return !!eye; }, get cam() { return camOn; }, get s() { return { net: net && { st: net.st, role: net.role, code: net.code, q: net.q.length }, lock, ward, state, round, hp, mp, fhp, mode, fT, P: { ...P }, sp: foe.userData.sp, u: foe.userData, goal, atk: atk && atk.k, ang, off, won, stat, sensor: !!sensorAt }; } };
 }
 }
 </script>
