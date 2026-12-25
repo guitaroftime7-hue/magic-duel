@@ -1,0 +1,281 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<title>ตักปลาใส่เรือ</title>
+<style>
+:root{--ink:#062b36;--foam:#f3fbf7;--sun:#ffc531;--p0:#3ddc6b;--p1:#ff6b57;--p2:#4aa8ff;--p3:#c98bff}
+*{box-sizing:border-box;margin:0;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;overflow:hidden;background:#0c5564;color:var(--foam);font:600 17px/1.45 "Sukhumvit Set","Noto Sans Thai","Leelawadee UI",sans-serif;-webkit-user-select:none;user-select:none;touch-action:none}
+#v,#c{position:fixed;inset:0;width:100%;height:100%}
+#v{object-fit:cover}
+#hud{position:fixed;inset:0;pointer-events:none;padding:max(12px,env(safe-area-inset-top)) 12px max(14px,env(safe-area-inset-bottom));display:flex;flex-direction:column;align-items:center;gap:10px}
+#hud[hidden],#panel[hidden],[hidden]{display:none!important}
+#clock{font-size:46px;line-height:1;font-weight:800;color:var(--foam);background:var(--ink);border-radius:14px;padding:8px 20px;font-variant-numeric:tabular-nums}
+#clock.hot{background:#d8362a}
+#pts{display:flex;gap:7px;width:100%;max-width:460px}
+#pts span{flex:1;min-width:0;background:var(--c);color:var(--ink);border-radius:10px;padding:4px 6px;text-align:center;font-size:14px;line-height:1.2}
+#pts b{display:block;font-size:26px;line-height:1.05;font-variant-numeric:tabular-nums}
+#pts .me{outline:4px solid var(--foam)}
+#say{background:var(--foam);color:var(--ink);border-radius:12px;padding:8px 16px;font-weight:700;text-align:center;max-width:92%}
+#big{position:fixed;inset:0;display:grid;place-items:center;font-size:min(38vw,190px);font-weight:900;color:var(--sun);-webkit-text-stroke:10px var(--ink);paint-order:stroke fill;pointer-events:none}
+#panel{position:fixed;left:50%;bottom:max(16px,env(safe-area-inset-bottom));transform:translateX(-50%);width:min(440px,calc(100% - 28px));max-height:calc(100% - 32px);overflow:auto;background:var(--ink);border-radius:20px;padding:20px}
+h1{font-size:34px;line-height:1.2;font-weight:900;color:var(--sun)}
+#txt{margin:6px 0 14px}
+#code{font-size:58px;line-height:1.1;font-weight:900;letter-spacing:.14em;color:var(--sun);text-align:center;margin-bottom:12px}
+ul{list-style:none;padding:0;margin:0 0 14px}
+li{display:flex;align-items:center;gap:10px;padding:7px 0;border-top:1px solid #ffffff2b}
+li i{width:16px;height:16px;border-radius:50%;background:var(--c);flex:none}
+li b{margin-left:auto;font-variant-numeric:tabular-nums}
+li em{font-style:normal;color:var(--sun);min-width:4.6em;text-align:right;font-variant-numeric:tabular-nums}
+.row{display:flex;gap:10px;margin-top:10px}
+button,input{font:inherit;border-radius:12px;min-height:52px;padding:10px 14px}
+button{flex:1;border:0;background:var(--sun);color:var(--ink);font-weight:800;cursor:pointer}
+button.alt{background:none;color:var(--foam);border:2px solid #ffffff8a}
+button:focus-visible,input:focus-visible{outline:4px solid #fff;outline-offset:2px}
+input{width:46%;border:2px solid #ffffff8a;background:#0000;color:var(--foam);font-size:22px;text-align:center;-webkit-user-select:text;user-select:text}
+input::placeholder{color:#ffffffa8;font-size:16px}
+</style>
+</head>
+<body>
+<video id="v" playsinline muted autoplay></video>
+<canvas id="c" aria-label="สนามตักปลา"></canvas>
+<div id="hud" hidden><div id="pts"></div><div id="clock">45</div><div id="say" role="status" hidden></div></div>
+<div id="big" hidden></div>
+<div id="panel">
+  <h1 id="ttl">ตักปลาใส่เรือ</h1>
+  <p id="txt">ช่วยปลาจากฉลาม! ยื่นมือไปหน้ากล้องเพื่อช้อนปลา แล้วพาไปที่เรือกลางวง หรือใช้นิ้วลากบนจอก็ได้ ใครได้แต้มปลามากสุดใน 45 วินาทีชนะ</p>
+  <div id="code" hidden></div>
+  <ul id="list"></ul>
+  <div id="home"><div class="row"><button id="solo">ลองกับบอต</button><button id="make">สร้างห้อง</button></div><form class="row" id="join"><input id="num" inputmode="numeric" maxlength="4" autocomplete="off" placeholder="เลขห้อง" aria-label="เลขห้อง 4 หลัก"><button class="alt">เข้าห้องเพื่อน</button></form></div>
+  <div class="row" id="lob" hidden><button id="go">เริ่มเล่น</button><button id="out" class="alt">ออก</button></div>
+</div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+'use strict';
+const $ = i => document.getElementById(i), D = Math.PI / 180, V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), clamp = (v, a, b) => Math.max(a, Math.min(b, v)), now = () => performance.now() / 1000;
+const COL = ['#3ddc6b', '#ff6b57', '#4aa8ff', '#c98bff'], EYE = 1.5, WATER = .72, SEAT = 1.9, BOAT = 1.12, ROUND = 45, FISH = 10, WORTH = [1, 3, -1], HOLD = 6;
+const HOME = [$('ttl').textContent, $('txt').textContent], LEGEND = '<li>ปลาการ์ตูน<b>1 แต้ม</b></li><li>ปลาทอง ว่ายเร็ว<b>3 แต้ม</b></li><li>ปลาปักเป้า<b>ลบ 1 แต้ม</b></li><li>ฉลาม<b>กินปลาในน้ำ รีบช้อน!</b></li>'; $('list').innerHTML = LEGEND;
+
+/* ---------- ภาพ ---------- */
+const gl = new THREE.WebGLRenderer({ canvas: $('c'), alpha: true, antialias: true }); gl.outputEncoding = THREE.sRGBEncoding; gl.setPixelRatio(Math.min(2, devicePixelRatio || 1));
+const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(62, 1, .05, 30); scene.add(new THREE.HemisphereLight('#eafcff', '#1c7c86', 1)); const sun = new THREE.DirectionalLight('#fff4d6', .75); sun.position.set(1.5, 4, 1); scene.add(sun); scene.children.forEach(l => l.layers.enable(1));
+const lin = c => new THREE.Color(c).convertSRGBToLinear(), mat = (c, o = {}) => new THREE.MeshStandardMaterial({ color: lin(c), roughness: .5, ...o }), ball = new THREE.SphereGeometry(1, 20, 14);
+const blob = (m, x, y, z, a, b, c) => { const o = new THREE.Mesh(ball, m); o.position.set(x, y, z); o.scale.set(a, b, c); return o; };
+const water = new THREE.Mesh(new THREE.CircleGeometry(7, 48), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { t: { value: 0 } },
+  vertexShader: 'varying vec2 p;void main(){p=position.xy;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
+  fragmentShader: `varying vec2 p;uniform float t;
+    float net(vec2 q){float a=0.;for(int i=0;i<3;i++){q+=vec2(sin(q.y*1.7+t*.9),cos(q.x*1.5-t*.8))*.55;a+=abs(sin(q.x*1.3)+cos(q.y*1.4))*.5;}return a/3.;}
+    void main(){float n=net(p*6.5),l=smoothstep(.22,.08,n),r=length(p);vec3 c=mix(vec3(.03,.50,.58),vec3(.10,.72,.74),smoothstep(.2,.8,n));c=mix(c,vec3(.90,1.,.97),l*.75);gl_FragColor=vec4(c,(.56+l*.25)*smoothstep(7.,4.,r));}` }));
+water.rotation.x = -Math.PI / 2; water.position.y = WATER; scene.add(water);
+const skin = (() => { // ลายปลาการ์ตูน
+  const k = document.createElement('canvas'); k.width = 8; k.height = 256; const g = k.getContext('2d'); g.fillStyle = '#ff7d1a'; g.fillRect(0, 0, 8, 256);
+  for (const [y, h] of [[70, 26], [132, 24], [196, 16]]) { g.fillStyle = '#2b1a12'; g.fillRect(0, y - 5, 8, h + 10); g.fillStyle = '#fff'; g.fillRect(0, y, 8, h); } const t = new THREE.CanvasTexture(k); t.encoding = THREE.sRGBEncoding; return t;
+})(), long = new THREE.SphereGeometry(1, 24, 18).rotateZ(-Math.PI / 2);
+const M = { clown: new THREE.MeshStandardMaterial({ map: skin, roughness: .45 }), fin: mat('#ff8f2e'), gold: mat('#ffc821', { metalness: .35, roughness: .25, emissive: lin('#8a5200') }), goldFin: mat('#ffe27a', { emissive: lin('#6b4300') }), puff: mat('#8a5bd6'), belly: mat('#f4e9ff'), white: mat('#ffffff'), black: mat('#101418'), rope: new THREE.LineBasicMaterial({ color: lin('#e8c98a') }), yellow: mat('#ffc531') };
+function makeFish(kind) { // หัวปลาชี้ไปทาง +x
+  const g = new THREE.Group(), fin = kind === 1 ? M.goldFin : kind === 2 ? M.belly : M.fin, tail = new THREE.Group();
+  if (kind === 2) { g.add(blob(M.puff, 0, 0, 0, .115, .11, .11), blob(M.belly, .01, -.03, 0, .1, .09, .1)); const s = new THREE.ConeGeometry(.012, .05, 6); for (let i = 0; i < 26; i++) { const y = 1 - i / 25 * 2, a = i * 2.4, r = Math.sqrt(1 - y * y), n = V(Math.cos(a) * r, y, Math.sin(a) * r), c = new THREE.Mesh(s, M.belly); c.position.copy(n).multiplyScalar(.125); c.quaternion.setFromUnitVectors(V(0, 1, 0), n); g.add(c); } }
+  else { const b = new THREE.Mesh(long, kind ? M.gold : M.clown); b.scale.set(.135, .09, .065); g.add(b, blob(fin, -.01, .09, 0, .065, .035, .012), blob(fin, -.02, -.085, 0, .035, .03, .012)); }
+  tail.position.x = -.12; tail.add(blob(fin, -.045, .028, 0, .05, .032, .011), blob(fin, -.045, -.028, 0, .05, .032, .011)); g.add(tail);
+  const side = [-1, 1].map(s => { const f = blob(fin, .01, -.015, s * .075, .04, .026, .012); g.add(f, blob(M.white, .085, .022, s * .042, .021, .021, .015), blob(M.black, .094, .023, s * .052, .012, .012, .009)); return f; });
+  g.userData = { tail, side, kind }; return g;
+}
+const boat = (() => { // เรือลำเดียวกลางวง มีตาข่ายรับปลา ทุกคนแย่งกันใส่
+  const g = new THREE.Group(), wood = mat('#c98a4b'), red = mat('#f0532d'), net = new THREE.Group(); net.position.set(0, .13, 0);
+  g.add(blob(red, 0, .02, 0, .42, .085, .27), blob(wood, 0, .05, 0, .38, .075, .235)); const mast = new THREE.Mesh(new THREE.CylinderGeometry(.012, .012, .5, 8), wood); mast.position.set(.33, .3, 0); const flag = new THREE.Mesh(new THREE.ConeGeometry(.07, .17, 3), red); flag.position.set(.25, .5, 0); flag.rotation.z = Math.PI / 2; flag.scale.z = .15; g.add(mast, flag);
+  for (let k = 0; k < 14; k++) { const a = k / 14 * Math.PI * 2, s = new THREE.Mesh(new THREE.CylinderGeometry(.034, .034, .1, 12), k % 2 ? M.yellow : M.fin); s.position.set(Math.cos(a) * .235, .07, Math.sin(a) * .235); s.quaternion.setFromUnitVectors(V(0, 1, 0), V(-Math.sin(a), 0, Math.cos(a))); net.add(s); }
+  const pts = []; for (let r = 1; r < 5; r++) for (let k = 0; k < 20; k++) { const q = (r, k) => { const a = k / 20 * Math.PI * 2, d = r / 5; return V(Math.cos(a) * d * .28, .07 - .1 * (1 - d * d), Math.sin(a) * d * .28); }; pts.push(q(r, k), q(r, k + 1), q(r, k), q(r + 1, k + (r % 2))); } net.add(new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(pts), M.rope));
+  const load = Array.from({ length: 14 }, (_, k) => { const f = makeFish(0), a = k * 2.4, r = k % 7 ? .05 + k % 7 * .017 : 0; f.position.set(Math.cos(a) * r, .03 + (k > 6 ? .055 : 0), Math.sin(a) * r); f.rotation.set(1.3, a, 0); f.scale.setScalar(.6); f.visible = false; net.add(f); return f; });
+  const ring = new THREE.Mesh(new THREE.TorusGeometry(.33, .014, 8, 40), new THREE.MeshBasicMaterial({ color: '#ffffff' })); ring.rotation.x = Math.PI / 2; ring.position.y = .1; ring.visible = false; net.add(ring); g.add(net); g.userData = { load, ring, pop: 0 }; scene.add(g); return g;
+})();
+const shark = (() => { // ฉลามว่ายวน โผล่แต่หลังกับครีบ
+  const g = new THREE.Group(), m = mat('#4b6478'), fin = new THREE.Mesh(new THREE.ConeGeometry(.075, .2, 4), m), tail = new THREE.Group(); fin.position.set(-.02, .12, 0); fin.rotation.z = .35; fin.scale.z = .22; tail.position.x = -.3; tail.add(blob(m, -.05, .05, 0, .05, .1, .014), blob(m, -.04, -.04, 0, .04, .06, .012)); g.add(blob(m, 0, 0, 0, .32, .085, .09), fin, tail, blob(M.white, .06, -.03, 0, .22, .065, .075));
+  for (const s of [-1, 1]) g.add(blob(m, .03, -.03, s * .11, .06, .012, .08), blob(M.white, .235, .035, s * .05, .02, .02, .014), blob(M.black, .245, .035, s * .058, .011, .011, .01)); g.userData.tail = tail; g.scale.setScalar(.78); scene.add(g); return g;
+})();
+const sharkAt = (t, o) => { const a = -t * .55; return o.set(Math.cos(a) * (.8 + Math.sin(t * .37) * .16), WATER - .03, Math.sin(a) * (.8 + Math.sin(t * .37) * .16)); };
+const boatAt = (t, o) => o.set(Math.cos(t * .3) * .13, WATER + .015, Math.sin(t * .3) * .13); // เรือแล่นวนช้าๆ
+const tagTex = {}, pops = Array.from({ length: 8 }, () => { const s = new THREE.Sprite(new THREE.SpriteMaterial({ transparent: true, depthTest: false })); s.visible = false; s.userData.l = 0; scene.add(s); return s; }); let popI = 0;
+function popup(who, w) { // แต้มลอยขึ้นจากเรือเป็นสีของคนใส่
+  const key = who + '/' + w; if (!tagTex[key]) { const k = document.createElement('canvas'); k.width = k.height = 128; const g = k.getContext('2d'); g.font = '900 78px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round'; g.lineWidth = 16; g.strokeStyle = '#062b36'; g.fillStyle = COL[who]; const s = w > 0 ? '+' + w : '\u2212' + -w; g.strokeText(s, 64, 66); g.fillText(s, 64, 66); tagTex[key] = new THREE.CanvasTexture(k); tagTex[key].encoding = THREE.sRGBEncoding; }
+  const s = pops[popI++ % pops.length]; s.material.map = tagTex[key]; s.material.needsUpdate = true; s.position.copy(boat.position); s.position.x += (Math.random() - .5) * .25; s.position.y += .35; s.userData.l = 1.3; s.visible = true;
+}
+const gloves = COL.map(c => { // มือช้อนปลา
+  const g = new THREE.Group(), m = mat(c, { transparent: true, opacity: .9, emissive: lin(c), emissiveIntensity: .25 }); for (const s of [-1, 1]) { const h = new THREE.Group(); h.add(blob(m, s * .055, -.075, .05, .055, .022, .065)); for (let i = 0; i < 4; i++) { const f = blob(m, s * (.03 + i * .026), -.06 + i * .006, -.045 + i * .008, .014, .017, .055); f.rotation.x = .5; h.add(f); } const t = blob(m, s * .115, -.035, .03, .016, .045, .018); t.rotation.z = -s * .35; h.add(t); g.add(h); } g.visible = false; scene.add(g); return g;
+});
+const drops = Array.from({ length: 160 }, () => ({ p: V(0, -9, 0), v: V(), l: 0 })), dropGeo = new THREE.BufferGeometry(); dropGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(480), 3)); const dropPts = new THREE.Points(dropGeo, new THREE.PointsMaterial({ size: .028, color: '#eafffb', transparent: true, opacity: .9 })); dropPts.frustumCulled = false; scene.add(dropPts); let dropI = 0;
+function splash(p, n = 12, up = 1.3) { for (let i = 0; i < n; i++) { const d = drops[dropI++ % drops.length], a = Math.random() * 6.28, s = Math.random() * .6; d.p.copy(p); d.v.set(Math.cos(a) * s, up * (.5 + Math.random() * .7), Math.sin(a) * s); d.l = .8; } }
+function size() { gl.setSize(innerWidth, innerHeight, false); cam.aspect = innerWidth / innerHeight; cam.updateProjectionMatrix(); } addEventListener('resize', size); size();
+
+/* ---------- เสียง กล้อง เซนเซอร์ ---------- */
+let ac = null; function beep(a, b, s = .15, type = 'sine', v = .12) { if (!ac) return; const o = ac.createOscillator(), g = ac.createGain(), t = ac.currentTime; o.type = type; o.frequency.setValueAtTime(a, t); o.frequency.exponentialRampToValueAtTime(Math.max(30, b), t + s); g.gain.setValueAtTime(v, t); g.gain.exponentialRampToValueAtTime(.001, t + s); o.connect(g).connect(ac.destination); o.start(t); o.stop(t + s); }
+let sensor = false, off = 0, seat = 0, count = 1, dragYaw = 0, dragPitch = -.58; const raw = new THREE.Quaternion(), Q0 = new THREE.Quaternion(), Q1 = new THREE.Quaternion(-Math.SQRT1_2, 0, 0, Math.SQRT1_2), e3 = new THREE.Euler(), UP = V(0, 1, 0), Z = V(0, 0, 1);
+addEventListener('deviceorientation', e => { if (e.alpha === null || e.beta === null) return; const o = (screen.orientation && screen.orientation.angle) || window.orientation || 0; raw.setFromEuler(e3.set(e.beta * D, e.alpha * D, -e.gamma * D, 'YXZ')).multiply(Q1).multiply(Q0.setFromAxisAngle(Z, -o * D)); if (!sensor) { sensor = true; face(); } });
+function face() { const f = V(0, 0, -1).applyQuaternion(raw); if (Math.hypot(f.x, f.z) > .2) off = -Math.atan2(-f.x, -f.z); dragYaw = 0; } // ทิศที่หันอยู่คือกลางวง
+const angle = s => s / count * Math.PI * 2, at = (s, r, y) => V(Math.sin(angle(s)) * r, y, Math.cos(angle(s)) * r);
+function open() { // ขอสิทธิ์ทั้งหมดจากการกดครั้งเดียว
+  try { ac = ac || new (window.AudioContext || window.webkitAudioContext)(); ac.resume(); } catch (e) {}
+  const O = window.DeviceOrientationEvent; if (O && O.requestPermission && !sensor) O.requestPermission().catch(() => {});
+  palms.load(); if (!$('v').srcObject && navigator.mediaDevices) navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment', width: { ideal: 1280 } }, audio: false }).then(s => { $('v').srcObject = s; $('v').play().catch(() => {}); }).catch(() => say('เปิดกล้องไม่ได้ เล่นแบบไม่มีภาพห้องไปก่อน', 4));
+}
+
+/* ---------- กติกา: เจ้าของห้องเป็นกรรมการ เครื่องอื่นส่งคำขอ ---------- */
+// S.f = [เจ้าของ, เลขทางว่าย, ชนิด, เวลาเริ่ม] เจ้าของ -1 ว่าง, 0-3 อยู่ในมือ, 10-13 ลงเรือแล้ว
+let S = null, role = '', me = null, players = [], lead = -1e9, sayT = 0, held = -1, heldAt = 0, asked = 0, finger = null, acts = [], actN = 0, hand = null, wasPh = '';
+const T = () => role === 'guest' ? now() + lead : now();
+const rnd = (s, k) => { const x = Math.sin(s * 127.1 + k * 311.7) * 43758.5453; return x - Math.floor(x); };
+const newFish = t => { const r = Math.random(); return [-1, 1 + Math.floor(Math.random() * 9999), r < .15 ? 1 : r < .3 ? 2 : 0, +t.toFixed(2)]; };
+function swim(f, t, out) { // ทุกเครื่องคิดทางว่ายจากเลขเดียวกัน จึงเห็นปลาตัวเดียวกันที่จุดเดียวกัน
+  const [, s, k] = f, w = (k === 1 ? .95 : k === 2 ? .35 : .55) * (.8 + rnd(s, 1) * .5) * (rnd(s, 2) < .5 ? -1 : 1), a = t * w + rnd(s, 3) * 6.28, r = .6 + rnd(s, 4) * .3, r2 = .05 + rnd(s, 5) * .06, u = ((t + rnd(s, 6) * 9) % (4 + rnd(s, 7) * 4)) / .85;
+  return out.set(Math.cos(a) * r + Math.cos(a * 2.3 + s) * r2, WATER - .015 + (u < 1 && k !== 2 ? Math.sin(u * Math.PI) * .36 : 0) + Math.sin(t * 2 + s) * .012, Math.sin(a) * r + Math.sin(a * 1.7 + s) * r2);
+}
+const tmpA = V(), tmpB = V(), fresh = () => ({ ph: 'lobby', go: 0, end: 0, f: [], s: [], tot: [], gain: [], h: [], names: [], round: 0, seq: 0 });
+function begin() { const t = now(), n = players.length; if (S.tot.length !== n) S.tot = players.map(() => 0); S.ph = 'count'; S.go = t + 3.6; S.end = S.go + ROUND; S.s = players.map(() => 0); S.gain = []; S.round++; S.f = Array.from({ length: FISH }, () => newFish(t)); players.forEach(p => { p.brain = null; }); }
+function act(p, type, i) {
+  const s = players.indexOf(p), f = S.f[i]; if (S.ph !== 'play' || !f || s < 0) return;
+  if (type === 'grab' && f[0] === -1 && !S.f.some(q => q[0] === s)) f[0] = s;
+  else if (type === 'drop' && f[0] === s) f[0] = -1;
+  else if (type === 'boat' && f[0] === s) { f[0] = 10 + s; f[3] = +(now() + 1).toFixed(2); S.s[s] = Math.max(0, S.s[s] + WORTH[f[2]]); }
+}
+function referee(t) {
+  players.forEach((p, i) => { S.h[i] = p.hand || 0; }); S.names = players.map(p => p.bot ? 'บอต' : 'P');
+  if (S.ph === 'count' && t >= S.go) S.ph = 'play';
+  if (S.ph !== 'play') return; S.f.forEach((f, i) => { if (f[0] >= 10 && t > f[3]) S.f[i] = newFish(t); else if (f[0] >= 0 && f[0] < 10 && players[f[0]] && players[f[0]].gone) f[0] = -1; else if (f[0] === -1 && t > f[3] + 2 && swim(f, t, tmpA).distanceTo(sharkAt(t, tmpB)) < .15) S.f[i] = newFish(t); });
+  players.forEach((p, s) => { // บอตช้อนช้ากว่าคน และพลาดบ้าง
+    if (!p.bot) return; const b = p.brain || (p.brain = { next: t + 1 + Math.random() * 2, i: -1 });
+    if (b.i < 0) { p.hand = null; if (t < b.next) return; let best = 9, q = V(); S.f.forEach((f, i) => { if (f[0] !== -1 || f[2] === 2 && Math.random() < .8) return; const d = swim(f, t, q).distanceTo(at(s, BOAT, WATER)); if (d < best) { best = d; b.i = i; } }); if (b.i < 0) return; b.from = swim(S.f[b.i], t, V()); act(p, 'grab', b.i); b.t = t; b.miss = Math.random() < .2; }
+    const u = clamp((t - b.t) / 1.7, 0, 1), h = b.from.clone().lerp(boatAt(t, V()).add(V(0, .24, 0)), u); h.y += Math.sin(u * Math.PI) * .3; p.hand = h.toArray().map(v => +v.toFixed(2)); if (u === 1 || (b.miss && u > .6)) { act(p, b.miss ? 'drop' : 'boat', b.i); b.i = -1; b.next = t + 1.6 + Math.random() * 2.6; }
+  });
+  if (t >= S.end) { S.ph = 'end'; S.gain = S.s.map(v => [3, 2, 1, 0][S.s.filter(o => o > v).length]); S.tot = S.tot.map((v, i) => v + S.gain[i]); }
+}
+function send(type, i) { if (role === 'guest') { acts = [...acts, [++actN, type, i]].slice(-10); push(); } else act(players[0], type, i); }
+
+/* ---------- ห้อง: ทุกเครื่องต่อตรงกับเจ้าของห้อง ---------- */
+let peer = null, host = null, code = '', lib = null, tries = 0;
+const load = () => lib || (lib = new Promise((ok, no) => { const s = document.createElement('script'); s.src = 'https://cdnjs.cloudflare.com/ajax/libs/peerjs/1.5.4/peerjs.min.js'; s.onload = ok; s.onerror = () => { lib = null; s.remove(); no(); }; document.head.append(s); }));
+const arr = (v, n) => Array.isArray(v) ? v.slice(0, n) : [], real = v => typeof v === 'number' && isFinite(v), vec = v => Array.isArray(v) && v.length === 3 && v.every(real) ? v.map(x => clamp(x, -5, 5)) : null;
+function push() { if (role === 'guest') { if (host && host.open) try { host.send({ h: hand, a: acts }); } catch (e) {} } else if (role === 'host') players.forEach((p, i) => { if (p.c && p.c.open) try { p.c.send({ ...S, t: now(), you: i, n: players.length }); } catch (e) {} }); }
+setInterval(() => { if (role !== 'guest' && S) { step(); } push(); }, 70);
+function step() { const t = now(); for (const p of [...players]) if (p.c && t - p.seen > 7) lose(p); referee(t); }
+function lose(p) { p.gone = true; p.hand = null; if (['lobby', 'end'].includes(S.ph)) { const i = players.indexOf(p); if (i >= 0) { players.splice(i, 1); S.tot.splice(i, 1); S.s.splice(i, 1); S.gain.splice(i, 1); } } view(); }
+async function make() {
+  open(); $('txt').textContent = 'กำลังสร้างห้อง'; try { await load(); } catch (e) { return home('ต่ออินเทอร์เน็ตไม่ได้ ลองใหม่อีกครั้ง'); }
+  code = String(1000 + Math.floor(Math.random() * 9000)); const p = peer = new Peer('miniparty-th-' + code);
+  p.on('open', () => { if (peer !== p) return; role = 'host'; S = fresh(); me = { seen: 1e9 }; players = [me]; view(); });
+  p.on('connection', c => c.on('open', () => {
+    if (peer !== p) return c.close(); if (players.length > 3 || !['lobby', 'end'].includes(S.ph)) { c.send({ full: true }); return setTimeout(() => c.close(), 500); }
+    const q = { c, seen: now(), n: 0, hand: null }; players.push(q); if (S.ph === 'end') { S.tot.push(0); S.s.push(0); S.gain.push(0); } view(); c.on('data', d => { q.seen = now(); if (!d || typeof d !== 'object') return; q.hand = vec(d.h); for (const a of arr(d.a, 10)) if (Array.isArray(a) && real(a[0]) && a[0] > q.n) { q.n = a[0]; act(q, a[1], a[2]); } }); c.on('close', () => lose(q));
+  }));
+  p.on('error', e => { if (peer !== p) return; if (e.type === 'unavailable-id' && tries++ < 5) { p.destroy(); make(); } else if (role !== 'host') home('สร้างห้องไม่ได้ ลองใหม่อีกครั้ง'); }); p.on('disconnected', () => { if (peer === p && !p.destroyed) setTimeout(() => { try { p.reconnect(); } catch (e) {} }, 1000); });
+}
+async function join(c) {
+  open(); $('txt').textContent = 'กำลังเข้าห้อง'; try { await load(); } catch (e) { return home('ต่ออินเทอร์เน็ตไม่ได้ ลองใหม่อีกครั้ง'); }
+  const p = peer = new Peer(), late = setTimeout(() => { if (peer === p && role !== 'guest') home('ต่อห้องไม่ติด ลองให้ทุกเครื่องใช้ Wi-Fi เดียวกัน'); }, 14000);
+  p.on('error', e => { if (peer !== p) return; clearTimeout(late); home(e.type === 'peer-unavailable' ? 'ไม่พบห้องนี้ เช็กเลขกับเพื่อนอีกครั้ง' : 'ต่อห้องไม่ติด ลองใหม่อีกครั้ง'); });
+  p.on('open', () => { const h = p.connect('miniparty-th-' + c, { serialization: 'json', reliable: true }); h.on('data', d => { if (peer !== p || !d || typeof d !== 'object') return; clearTimeout(late); if (d.full) return home('ห้องเต็มหรือกำลังเล่นอยู่ รอจบด่านแล้วเข้าใหม่'); if (!real(d.t) || !real(d.you)) return; host = h; code = c; if (role !== 'guest') { role = 'guest'; lead = -1e9; acts = []; actN = 0; } lead = Math.max(lead, d.t - now()); // ข้อความที่มาไวสุดบอกเวลาตรงสุด
+      const key = S ? S.ph + S.n : ''; S = { ph: String(d.ph), go: +d.go || 0, end: +d.end || 0, round: +d.round || 0, n: clamp(d.n | 0, 1, 4), f: arr(d.f, FISH).filter(f => Array.isArray(f) && f.every(real)), s: arr(d.s, 4).map(Number), tot: arr(d.tot, 4).map(Number), gain: arr(d.gain, 4).map(Number), h: arr(d.h, 4).map(vec), names: arr(d.names, 4).map(String) }; seat = clamp(d.you | 0, 0, 3); if (key !== S.ph + S.n) view(); }); h.on('close', () => { if (peer === p) home('เจ้าของห้องออกแล้ว'); }); });
+}
+function home(msg) { const p = peer; peer = host = null; if (p) try { p.destroy(); } catch (e) {} role = ''; S = null; players = []; held = -1; seat = 0; count = 1; wasPh = ''; view(); if (msg) $('txt').textContent = msg; }
+function solo() { open(); role = 'solo'; S = fresh(); me = { seen: 1e9 }; players = [me, { bot: true }, { bot: true }]; begin(); view(); }
+
+/* ---------- หน้าจอ ---------- */
+const label = i => i === seat ? 'นาย' : S.names[i] === 'บอต' ? 'บอต ' + i : 'P' + (i + 1);
+function say(t, s = 1.6) { $('say').textContent = t; $('say').hidden = false; sayT = s; }
+function view() {
+  const ph = S ? S.ph : '', n = S ? (role === 'guest' ? S.n : players.length) : 1; count = Math.max(2, n); if (role !== 'guest') seat = 0; const play = ph === 'count' || ph === 'play'; $('panel').hidden = play; $('hud').hidden = !play; $('home').hidden = !!S; $('lob').hidden = !S; $('code').hidden = !(S && role === 'host'); if (play) return;
+  if (!S) { [$('ttl').textContent, $('txt').textContent] = HOME; $('list').innerHTML = LEGEND; return; }
+  $('code').textContent = code; const lead2 = role !== 'guest'; $('go').hidden = !lead2; $('go').disabled = role === 'host' && n < 2;
+  if (ph === 'lobby') { $('ttl').textContent = `ในห้องมี ${n} จาก 4 คน`; $('txt').textContent = role === 'host' ? 'ให้เพื่อนเปิดลิงก์นี้แล้วใส่เลขห้อง ยืนล้อมวงหันหน้าเข้าหากัน ครบแล้วกดเริ่ม' : 'ยืนล้อมวงหันหน้าเข้าหากัน แล้วรอเจ้าของห้องกดเริ่ม'; $('go').textContent = n < 2 ? 'รอเพื่อน' : 'เริ่มเล่น'; $('list').innerHTML = LEGEND; return; }
+  const l = S.s.map((v, i) => ({ v, i, g: S.gain[i] || 0, t: S.tot[i] || 0 })).sort((a, b) => b.v - a.v), top = l.filter(o => o.v === l[0].v); $('ttl').textContent = top.length > 1 ? 'ที่ 1 ร่วมกัน!' : l[0].i === seat ? 'นายชนะด่านนี้!' : label(l[0].i) + ' ชนะด่านนี้'; $('txt').textContent = `จบรอบที่ ${S.round} ตัวเลขขวาสุดคือแต้มรวมทุกรอบ`; $('go').textContent = 'เล่นรอบต่อไป';
+  $('list').innerHTML = l.map(o => `<li style="--c:${COL[o.i]}"><i></i>${label(o.i)}<b>ปลา ${o.v} แต้ม</b><em>+${o.g} รวม ${o.t}</em></li>`).join('');
+}
+$('solo').onclick = solo; $('make').onclick = () => { tries = 0; make(); }; $('go').onclick = () => { open(); if (role !== 'guest' && S) { players.filter(p => p.gone).forEach(lose); if (role === 'solo' || players.length > 1) { begin(); view(); push(); } } }; $('out').onclick = () => home();
+$('join').onsubmit = e => { e.preventDefault(); const c = $('num').value.replace(/\D/g, ''); if (c.length !== 4) { $('txt').textContent = 'ใส่เลขห้องให้ครบ 4 หลัก'; return; } $('num').blur(); join(c); };
+
+/* ---------- ช้อนปลา ---------- */
+const scr = p => { const q = p.clone().project(cam); return [(q.x + 1) / 2 * innerWidth, (1 - q.y) / 2 * innerHeight, q.z]; }, px = d => innerHeight / 2 / Math.tan(cam.fov * D / 2) / d;
+const fishes = Array.from({ length: FISH }, () => ({ m: null, kind: -1, p: V(0, -3, 0), last: V(), s: 0, o: -1, yaw: 0, wet: true }));
+let by = '', palm = null, rest = 0; // by = ปลาอยู่กับ 'finger' (นิ้วบนจอ) หรือ 'hand' (มือจริงหน้ากล้อง)
+const ptr = () => by === 'hand' ? palm : finger;
+const overBoat = (p = ptr()) => { if (!p) return false; const c = boat.position.clone(); c.y += .16; const b = scr(c), r = Math.max(62, px(c.distanceTo(cam.position)) * .38); return b[2] < 1 && Math.hypot(b[0] - p.x, b[1] - p.y) < r; };
+function nearest(p, min, size) { let best = 1e9, k = -1; S.f.forEach((f, i) => { const o = fishes[i]; if (f[0] !== -1 || !o.m) return; const q = scr(o.p), r = Math.hypot(q[0] - p.x, q[1] - p.y); if (q[2] < 1 && r < Math.max(min, px(o.p.distanceTo(cam.position)) * size) && r < best) { best = r; k = i; } }); return k; }
+function grab(k, who) { held = k; by = who; heldAt = asked = now(); send('grab', k); splash(fishes[k].p, 16); beep(300, 900, .12, 'triangle'); if (navigator.vibrate) try { navigator.vibrate(25); } catch (x) {} }
+function land() { const w = WORTH[S.f[held] ? S.f[held][2] : 0]; send('boat', held); say(w > 0 ? `ได้ปลา +${w}` : 'ปลาปักเป้า! −1', 1.2); w > 0 ? beep(520, 1200, .2, 'triangle', .16) : beep(240, 90, .3, 'sawtooth', .1); held = -1; hand = null; rest = now() + .35; }
+function slip(t) { send('drop', held); held = -1; hand = null; rest = now() + .6; beep(500, 170, .2, 'triangle', .08); if (t) say(t, 1.3); }
+$('c').addEventListener('pointerdown', e => {
+  if (finger) return; finger = { id: e.pointerId, x: e.clientX, y: e.clientY }; try { $('c').setPointerCapture(e.pointerId); } catch (x) {} if (!S || S.ph !== 'play' || held >= 0) return; const k = nearest(finger, 46, .17); if (k >= 0) grab(k, 'finger');
+});
+$('c').addEventListener('pointermove', e => { if (!finger || finger.id !== e.pointerId) return; if (held < 0 && !sensor) { dragYaw += (e.clientX - finger.x) * .004; dragPitch = clamp(dragPitch + (e.clientY - finger.y) * .004, -1.3, .6); } finger.x = e.clientX; finger.y = e.clientY; });
+function release(e) { if (!finger || (e && finger.id !== e.pointerId)) return; if (held >= 0 && by === 'finger') overBoat() ? land() : slip(); finger = null; }
+addEventListener('pointerup', release); addEventListener('pointercancel', release);
+
+/* ---------- มือจริง: AI หาจุดบนมือในเครื่องนี้ ภาพกล้องไม่ถูกส่งออก ---------- */
+const palms = (() => {
+  const LIB = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.21', MODEL = 'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task';
+  const BONES = [[0, 1], [1, 2], [2, 3], [3, 4], [5, 6], [6, 7], [7, 8], [9, 10], [10, 11], [11, 12], [13, 14], [14, 15], [15, 16], [17, 18], [18, 19], [19, 20]], CORE = [0, 5, 9, 13, 17], v = $('v'), small = document.createElement('canvas'), kg = small.getContext('2d', { willReadFrequently: true });
+  const pic = document.createElement('canvas'), g = pic.getContext('2d'), tex = new THREE.CanvasTexture(pic), over = new THREE.Scene(), oc = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1); tex.minFilter = THREE.LinearFilter; tex.generateMipmaps = false; tex.encoding = THREE.sRGBEncoding;
+  over.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthTest: false, depthWrite: false })));
+  let ai = null, wait = null, bad = false, lastV = -1, stamp = 0, ms = 40, pause = 0, seen = -9, hands = [], dwell = 0, near = -1, over2 = 0, drawn = false, runs = 0;
+  function load() {
+    if (ai || wait) return; bad = false; wait = (async () => { const m = await import(LIB + '/vision_bundle.mjs'), files = await m.FilesetResolver.forVisionTasks(LIB + '/wasm'), n = await m.HandLandmarker.createFromOptions(files, { baseOptions: { modelAssetPath: MODEL, delegate: 'CPU' }, runningMode: 'VIDEO', numHands: 2 }), k = document.createElement('canvas'); k.width = k.height = 64; k.getContext('2d').fillRect(0, 0, 64, 64); n.detectForVideo(k, stamp = performance.now()); ai = n; })().catch(() => { bad = true; }).finally(() => { wait = null; });
+  }
+  function look() {
+    if (!ai || v.readyState < 2 || !v.videoWidth || v.currentTime === lastV || performance.now() < pause) return; lastV = v.currentTime; const w = v.videoWidth, h = v.videoHeight, k = 400 / Math.max(w, h), sw = Math.round(w * k), sh = Math.round(h * k); if (small.width !== sw || small.height !== sh) { small.width = sw; small.height = sh; }
+    kg.drawImage(v, 0, 0, sw, sh); const t = performance.now(); let r; try { r = ai.detectForVideo(small, stamp = Math.max(stamp + 1, t)); } catch (e) { pause = t + 500; return; } runs++;
+    const c = performance.now() - t; ms += (c - ms) * .1; pause = performance.now() + c * .7; const W = innerWidth, H = innerHeight, z = Math.max(W / w, H / h); // ภาพกล้องถูกครอบให้เต็มจอ
+    const list = (r.landmarks || []).map(l => { const p = l.map(q => [W / 2 + (q.x - .5) * w * z, H / 2 + (q.y - .5) * h * z]), s = Math.max(Math.hypot(p[0][0] - p[9][0], p[0][1] - p[9][1]), Math.hypot(p[5][0] - p[17][0], p[5][1] - p[17][1]) * 1.3); return { p, s, c: CORE.reduce((a, i) => [a[0] + p[i][0] / 5, a[1] + p[i][1] / 5], [0, 0]) }; }).filter(o => o.s > Math.min(W, H) * .11).sort((a, b) => b.s - a.s); // มือเล็กคือมือเพื่อนฝั่งตรงข้าม
+    if (list[1] && (list[1].s < list[0].s * .6 || Math.hypot(list[1].c[0] - list[0].c[0], list[1].c[1] - list[0].c[1]) > list[0].s * 3)) list.length = 1; if (!list.length) return; seen = now();
+    list.forEach(o => { const old = hands.find(q => !q.used && Math.hypot(q.c[0] - o.c[0], q.c[1] - o.c[1]) < o.s * 2.5); if (old) { old.used = true; o.d = old.d; } else o.d = o.p.map(q => [...q]); }); hands = list;
+  }
+  function draw() { // ถุงมือสีของผู้เล่นทับมือจริง
+    if (!hands.length) { if (drawn) { g.clearRect(0, 0, pic.width, pic.height); tex.needsUpdate = true; drawn = false; } return; } const q = .6, w = Math.round(innerWidth * q), h = Math.round(innerHeight * q); if (pic.width !== w || pic.height !== h) { pic.width = w; pic.height = h; tex.dispose(); }
+    g.setTransform(q, 0, 0, q, 0, 0); g.clearRect(0, 0, innerWidth, innerHeight); g.lineCap = g.lineJoin = 'round'; const shape = (o, x) => { const d = o.d; for (const [a, b] of BONES) { g.lineWidth = o.s * (a < 5 ? .27 : .22) + x; g.beginPath(); g.moveTo(...d[a]); g.lineTo(...d[b]); g.stroke(); } g.lineWidth = o.s * .3 + x; g.beginPath(); [0, 1, 5, 9, 13, 17].forEach((i, k) => k ? g.lineTo(...d[i]) : g.moveTo(...d[i])); g.closePath(); g.stroke(); g.fill(); };
+    for (const o of hands) { g.strokeStyle = g.fillStyle = '#f3fbf7'; shape(o, 9); } for (const o of hands) { g.strokeStyle = g.fillStyle = COL[seat]; shape(o, 0); } g.setTransform(1, 0, 0, 1, 0, 0); tex.needsUpdate = drawn = true;
+  }
+  function step(dt, ph) {
+    if (ph !== 'play' && ph !== 'count') { hands = []; palm = null; draw(); return; } look(); if (now() - seen > .45) hands = [];
+    for (const o of hands) for (let i = 0; i < 21; i++) { const a = 1 - Math.exp(-dt * 20); o.d[i][0] += (o.p[i][0] - o.d[i][0]) * a; o.d[i][1] += (o.p[i][1] - o.d[i][1]) * a; }
+    palm = hands.length ? hands.reduce((a, o) => { for (const i of CORE) { a.x += o.d[i][0] / 5 / hands.length; a.y += o.d[i][1] / 5 / hands.length; } return a; }, { x: 0, y: 0, s: hands[0].s }) : null; draw(); if (ph !== 'play') return;
+    if (held >= 0 && by === 'hand') { if (!palm) { if (now() - seen > .9) slip('มือหลุดกล้อง ปลาหนีไปแล้ว!'); } else if (overBoat()) { if ((over2 += dt) > .12) { over2 = 0; land(); } } else over2 = 0; return; }
+    if (!palm || held >= 0 || finger || now() < rest) { dwell = 0; near = -1; return; } const k = nearest(palm, Math.max(38, palm.s * .55), .12); if (k !== near) { near = k; dwell = 0; } else if (k >= 0 && (dwell += dt) > (S.f[k][2] === 2 ? .5 : .1)) { dwell = 0; near = -1; grab(k, 'hand'); } // ปลาปักเป้าต้องจ่อนานกว่า กันโดนโดยไม่ตั้งใจ
+  }
+  return { load, step, over, oc, get on() { return hands.length > 0; }, get info() { return { ready: !!ai, bad, ms: Math.round(ms), n: hands.length, runs, palm }; }, tip: () => !v.srcObject ? 'แตะปลาค้างไว้ แล้วลากไปปล่อยลงเรือกลางวง' : ai ? 'ยื่นมือไปช้อนปลา แล้วพาไปที่เรือกลางวง' : bad ? 'จับมือไม่ได้ ใช้นิ้วแตะปลาแล้วลากไปที่เรือแทน' : 'กำลังโหลดตัวจับมือ ใช้นิ้วแตะปลาไปก่อนได้' };
+})();
+/* ---------- วาดทุกเฟรม ---------- */
+let last = now(), chipKey = '', bigWas = '';
+function frame() {
+  requestAnimationFrame(frame); const n = now(), dt = Math.min(.05, n - last); last = n; const t = T(), ph = S ? S.ph : 'menu';
+  if (ph !== wasPh) { if (ph === 'count' || ph === 'end' || ph === 'play') view(); if (ph === 'count') { held = -1; hand = null; say('หันหน้าเข้ากลางวง', 3); } if (ph === 'play') { say(palms.tip(), 3.5); beep(600, 1300, .3, 'square', .07); } if (ph === 'end') { held = -1; hand = null; beep(900, 300, .6, 'triangle', .14); } wasPh = ph; }
+  if (sensor && ph !== 'play' && ph !== 'end') face();
+  cam.position.copy(at(seat, SEAT, EYE)); Q0.setFromAxisAngle(UP, angle(seat) + (sensor ? off : dragYaw)); sensor ? cam.quaternion.copy(raw) : cam.quaternion.setFromEuler(e3.set(dragPitch, 0, 0, 'YXZ')); cam.quaternion.premultiply(Q0); cam.updateMatrixWorld();
+  water.material.uniforms.t.value = n;
+  palms.step(dt, ph); const grip = ptr();
+  if (held >= 0 && grip) { // ปลาอยู่ในมือ ลอยอยู่ใต้ปลายนิ้ว
+    const r = V(grip.x / innerWidth * 2 - 1, 1 - grip.y / innerHeight * 2, .5).unproject(cam).sub(cam.position).normalize(); hand = r.multiplyScalar(.92).add(cam.position).toArray().map(v => +v.toFixed(3)); const f = S && S.f[held];
+    if (!f || ph !== 'play' || (f[0] !== seat && n - asked > 1) || (f[0] >= 0 && f[0] !== seat)) { if (ph === 'play') say('ช้าไป โดนแย่งแล้ว!', 1.2); held = -1; hand = null; } else if (n - heldAt > HOLD) slip('ปลาดิ้นหลุดมือ!');
+  }
+  const list = S && S.f.length ? S.f : demo; gloves.forEach(g => { g.visible = false; });
+  fishes.forEach((o, i) => {
+    let f = list[i]; if (!f) { if (o.m) o.m.visible = false; return; } if (o.kind !== f[2] || o.s !== f[1]) { if (o.m) { scene.remove(o.m); if (S && ph === 'play' && o.o === -1) { splash(o.p, 22, 1.7); beep(190, 60, .25, 'sawtooth', .05); } } o.m = makeFish(f[2]); scene.add(o.m); o.kind = f[2]; o.s = f[1]; swim(f, t, o.p); o.p.y -= .5; }
+    let own = f[0]; if (held === i) own = seat; const u = o.m.userData, h = own >= 0 && own < 10 ? (own === seat ? hand : S.h[own]) : null, g = o.last.copy(o.p), aim = V(); let k = 9;
+    if (own >= 10) { boatAt(t, aim).add(tmpA.set(Math.sin(i * 2.4) * .09, .19, Math.cos(i * 2.4) * .09)); k = 10; if (o.o !== own) { boat.userData.pop = 1; splash(aim, 14); popup(own - 10, WORTH[f[2]] || 1); if (own - 10 !== seat && S.ph === 'play') beep(700, 900, .08, 'sine', .05); } } else if (h) { aim.fromArray(h); aim.y += Math.sin(n * 23 + i) * .008; k = own === seat ? 22 : 10; } else swim(f, t, aim);
+    o.o = own; o.p.lerp(aim, 1 - Math.exp(-dt * k)); o.m.position.copy(o.p); o.m.visible = true; const vx = o.p.x - g.x, vz = o.p.z - g.z, sp = Math.hypot(vx, vz) / Math.max(dt, .001), wild = h ? 26 : 9;
+    if (!h && own < 10 && sp > .05) { const y = Math.atan2(-vz, vx); o.yaw += Math.atan2(Math.sin(y - o.yaw), Math.cos(y - o.yaw)) * Math.min(1, dt * 6); } else if (h) o.yaw = angle(own) + Math.sin(n * 9) * .12;
+    o.m.rotation.set(0, o.yaw, h ? Math.sin(n * wild) * .16 : clamp((o.p.y - g.y) / Math.max(dt, .001) * .5, -.9, .9)); u.tail.rotation.y = Math.sin(n * wild + i) * (h ? .75 : .45); u.side.forEach((s, j) => { s.rotation.x = Math.sin(n * wild + j * 3) * .5; }); const big = own >= 10 ? Math.max(.05, (f[3] - t)) : h && own === seat && by === 'hand' ? .5 : 1; o.m.scale.setScalar(o.m.scale.x + (Math.min(1, big * 1.4) - o.m.scale.x) * Math.min(1, dt * 9));
+    const wet = o.p.y < WATER + .03; if (wet !== o.wet && !h) splash(V(o.p.x, WATER, o.p.z), 7, .9); o.wet = wet; if (f[2] === 1 && Math.random() < dt * 5) splash(o.p, 1, .4);
+    const top = own === seat && by === 'hand' && !!h; o.m.traverse(x => x.layers.set(top ? 1 : 0)); if (h && !top) { const m = gloves[own]; m.visible = true; m.position.copy(o.p); m.position.y -= .02; m.rotation.y = angle(own); m.scale.setScalar(1.25); }
+  });
+  const near = held >= 0 && overBoat(), d = boat.userData; boatAt(t, boat.position).y += Math.sin(n * 1.6) * .014; boat.rotation.set(Math.sin(n * 1.3) * .05, -t * .3 - Math.PI / 2, Math.cos(n * 1.1) * .05); sharkAt(t, shark.position); sharkAt(t + .1, tmpB).sub(shark.position); shark.rotation.y = Math.atan2(-tmpB.z, tmpB.x); shark.userData.tail.rotation.y = Math.sin(n * 7) * .5; if (Math.random() < dt * 8) splash(shark.position, 1, .35); d.pop = Math.max(0, d.pop - dt * 3); boat.scale.setScalar(1 + Math.sin(d.pop * Math.PI) * .12); const sum = S ? S.s.reduce((a, b) => a + b, 0) : 3; d.load.forEach((f, j) => { f.visible = j < sum; }); d.ring.visible = held >= 0; d.ring.scale.setScalar(near ? 1.12 : 1 + Math.sin(n * 8) * .04); d.ring.material.color.set(near ? '#ffc531' : '#ffffff');
+  pops.forEach(s => { const u = s.userData; if (u.l <= 0) return; u.l -= dt; s.visible = u.l > 0; s.position.y += dt * .32; s.scale.setScalar(.3 * Math.min(1, (1.3 - u.l) * 7)); s.material.opacity = Math.min(1, u.l * 2); });
+  const pa = dropGeo.attributes.position; drops.forEach((d, i) => { if (d.l > 0) { d.l -= dt; d.v.y -= 5 * dt; d.p.addScaledVector(d.v, dt); if (d.p.y < WATER - .02 || d.l <= 0) { d.l = 0; d.p.y = -9; } } pa.setXYZ(i, d.p.x, d.p.y, d.p.z); }); pa.needsUpdate = true;
+  if (sayT > 0 && (sayT -= dt) <= 0) $('say').hidden = true;
+  let big = ''; if (ph === 'count') { const c = Math.ceil(S.go - t); big = c > 3 ? '' : c > 0 ? String(c) : 'ลุย!'; } if (big !== bigWas) { bigWas = big; $('big').textContent = big; $('big').hidden = !big; if (big) beep(440, 440, .1, 'square', .05); }
+  if (ph === 'count' || ph === 'play') { const left = Math.ceil(clamp(S.end - t, 0, ROUND)), key = left + S.s.join() + seat; if (key !== chipKey) { chipKey = key; $('clock').textContent = left; $('clock').classList.toggle('hot', left <= 10); $('pts').innerHTML = S.s.map((v, i) => `<span class="${i === seat ? 'me' : ''}" style="--c:${COL[i]}">${label(i)}<b>${v}</b></span>`).join(''); if (left <= 5 && left > 0 && ph === 'play') beep(880, 880, .07, 'square', .05); } }
+  gl.autoClear = true; gl.render(scene, cam); if (palms.on) { gl.autoClear = false; gl.render(palms.over, palms.oc); if (held >= 0 && by === 'hand') { gl.clearDepth(); cam.layers.set(1); gl.render(scene, cam); cam.layers.set(0); } } // มือทับน้ำ แล้วปลาทับมือ
+}
+const demo = Array.from({ length: 7 }, () => newFish(0)); view(); frame();
+window.party = { palms, get by() { return by; }, get S() { return S; }, get seat() { return seat; }, get held() { return held; }, get role() { return role; }, get code() { return code; }, players: () => players, fishes, scr, boat, cam, get hand() { return hand; } };
+</script>
+</body>
+</html>
