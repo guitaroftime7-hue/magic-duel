@@ -324,32 +324,35 @@ function sweep(dt, n, ph) { // กวาดเร็วในน้ำ = ผล�
 const palms = (() => {
   const LIB = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.21', MODEL = 'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task';
   const CORE = [0, 5, 9, 13, 17], small = document.createElement('canvas'), kg = small.getContext('2d', { willReadFrequently: true });
-  const over = new THREE.Scene(), oc = new THREE.OrthographicCamera(0, 1, 0, 1, -1, 1), frag = `precision highp float;varying vec2 vv;uniform vec2 p[21];uniform float s,dip,t,wet,tip;uniform vec3 c;
-    vec3 N;float W;vec2 v;
+  const over = new THREE.Scene(), oc = new THREE.OrthographicCamera(0, 1, 0, 1, -1, 1), frag = `precision highp float;varying vec2 vv;uniform vec2 p[21];uniform vec2 q[50];uniform float s,dip,t,wet,tip;uniform vec3 c;
+    float ff[5];float fu[5];
+    float seg(vec2 v,vec2 a,vec2 b,float ra,float rb){vec2 u=v-a,w=b-a;float h=clamp(dot(u,w)/max(dot(w,w),1.),0.,1.);return length(u-w*h)-mix(ra,rb,h)*s;}
     float smin(float a,float b,float k){float h=max(k-abs(a-b),0.)/k;return min(a,b)-h*h*k*.25;}
-    float cap(vec2 a,vec2 b,float ra,float rb,float up){vec2 u=v-a,w=b-a;float h=clamp(dot(u,w)/max(dot(w,w),1.),0.,1.),r=mix(ra,rb,h)*s;vec2 o=u-w*h;float l=length(o),q=min(l/r,1.),z=sqrt(1.-q*q),k=exp(20.*(z*r/s+up)-18.*max(l-r,0.)/s);N+=k*vec3(o/max(l,r),z);W+=k;return l-r;}
-    float joint(vec2 a,vec2 b,vec2 c,vec2 e,float r0,float r1,float r2,float r3,float up){return min(cap(a,b,r0,r1,up),min(cap(b,c,r1,r2,up),cap(c,e,r2,r3,up)));}
+    float side(vec2 v,vec2 a,vec2 b,inout float g){vec2 e=a-b,w=v-b,o=w-e*clamp(dot(w,e)/max(dot(e,e),1.),0.,1.);bvec3 k=bvec3(v.y>=b.y,v.y<a.y,e.x*w.y>e.y*w.x);if(all(k)||all(not(k)))g=-g;return dot(o,o);}
+    float rad(int i,float u){if(i==0){float k=max(1.-u,0.);return .108+.050*k+.045*k*k;}float r=i==1?.128:i==2?.132:i==3?.125:.110;return r*(1.10-.10*u-.18*u*u);}
+    float field(vec2 v,vec2 dir){
+      for(int i=0;i<5;i++){float b=1e5,bu=0.;for(int j=0;j<9;j++){vec2 a=q[i*10+j],w=q[i*10+j+1]-a,o=v-a;float h=clamp(dot(o,w)/max(dot(w,w),.01),0.,1.),u=(float(j)+h)/9.,l=length(o-w*h)-rad(i,u)*s;if(l<b){b=l;bu=u;}}ff[i]=b;fu[i]=bu;}
+      vec2 th=mix(p[1],(p[0]+p[5])*.5,.35);
+      float g=1.,m=side(v,p[0],p[17],g);m=min(m,side(v,th,p[0],g));m=min(m,side(v,p[5],th,g));m=min(m,side(v,p[9],p[5],g));m=min(m,side(v,p[13],p[9],g));m=min(m,side(v,p[17],p[13],g));
+      float pm=smin(g*sqrt(m)-.125*s,seg(v,p[0]-dir*.15*s,p[0]+dir*1.2*s,.235,.265),.34*s);
+      pm=smin(pm,ff[0],.36*s);float a=smin(smin(smin(ff[1],ff[2],.02*s),ff[3],.02*s),ff[4],.02*s);return smin(a,pm,.12*s);}
     void main(){
-      v=vv;vec2 dir=normalize(p[0]-p[9]+vec2(.001)),sd=vec2(-dir.y,dir.x);float sx=dot(v-p[0],sd)/s,lv=dot(v-p[0],dir)/s-mix(tip-.2,-.22,dip)-.045*sin(sx*7.+t*4.)-.02*sin(sx*17.-t*6.),uw=smoothstep(.02,-.02,lv)*step(.02,dip);
-      v+=sd*sin(lv*13.+t*4.)*.016*s*uw*smoothstep(0.,-.3,lv); // ใต้น้ำภาพหักเหเป็นคลื่น
-      N=vec3(0.);W=1e-4;
-      float P=cap(p[0]+dir*.05*s,p[5]+dir*.06*s,.25,.17,.0);P=smin(P,cap(p[0],p[9]+dir*.05*s,.27,.175,.01),.12*s);P=smin(P,cap(p[0],p[13]+dir*.05*s,.26,.165,.0),.12*s);P=smin(P,cap(p[0]+dir*.05*s,p[17]+dir*.06*s,.23,.15,-.01),.12*s);
-      P=smin(P,cap(p[0],p[1],.24,.21,.03),.14*s);P=smin(P,cap(p[1],p[5]+dir*.2*s,.17,.13,-.03),.2*s);P=smin(P,cap(p[0]-dir*.1*s,p[0]+dir*1.2*s,.245,.29,-.01),.24*s);
-      float d=smin(P,joint(p[1],p[2],p[3],p[4],.2,.155,.13,.1,.05),.12*s);
-      d=min(d,smin(P,joint(p[5],p[6],p[7],p[8],.142,.122,.108,.086,.0),.1*s));d=min(d,smin(P,joint(p[9],p[10],p[11],p[12],.146,.126,.11,.088,.012),.1*s));
-      d=min(d,smin(P,joint(p[13],p[14],p[15],p[16],.14,.12,.106,.085,.004),.1*s));d=min(d,smin(P,joint(p[17],p[18],p[19],p[20],.124,.104,.092,.074,-.006),.1*s));
-      vec3 m=N/W;float ao=smoothstep(.35,.97,length(m)),in1=smoothstep(.8,-.8,d),w=dot(v-p[0],dir)/s;vec3 n=normalize(m+vec3(0.,0.,.12));
-      float edge=clamp(-d/(.085*s),0.,1.);n=normalize(mix(vec3(n.xy*1.6,n.z*.45),n,smoothstep(0.,1.,edge))); // ขอบมนเข้าหากัน
-      vec3 L=normalize(vec3(-.42,-.66,.62)),H=normalize(L+vec3(0.,0.,1.));float df=.5+.5*dot(n,L),rim=pow(1.-clamp(n.z,0.,1.),2.2),sp=pow(max(dot(n,H),0.),46.),sh2=pow(max(dot(n,H),0.),9.);
-      vec3 dk=c*vec3(.34,.44,.52)+vec3(.0,.035,.06),lt=mix(c,vec3(1.,1.,.93),.42),glow=mix(c,vec3(.95,1.,.92),.72);
-      vec3 o=mix(dk,c,smoothstep(.18,.62,df));o=mix(o,lt,smoothstep(.6,1.,df)*.75);o*=mix(.62,1.,ao);o+=glow*rim*.55*(.35+.65*df)+vec3(1.)*(sp*.34+sh2*.08);
-      o+=c*.10*smoothstep(-1.1,-2.,w); // ปลายนิ้วสว่างขึ้นนิด
-      float fade=1.-smoothstep(-.12,.62,w),A=in1*mix(.9,.98,rim)*fade,ha=exp(-max(d,0.)/(.055*s))*(1.-in1)*.2*fade;o=mix(glow,o,in1);A=max(A,ha);
-      o=mix(o,vec3(.07,.45,.50)+o*.28,uw*.68);A*=mix(1.,.80,uw);
-      float gl=pow(max(0.,sin(sx*9.+w*5.)*sin(w*11.-t*2.+sx*3.)),6.)*wet*in1*(1.-uw)*fade;o=mix(o,vec3(.93,1.,1.),gl*.7);
+      vec2 v=vv,dir=normalize(p[0]-p[9]+vec2(.001)),sd=vec2(-dir.y,dir.x);float sx=dot(v-p[0],sd)/s,lv=dot(v-p[0],dir)/s-mix(tip-.2,-.22,dip)-.045*sin(sx*7.+t*4.)-.02*sin(sx*17.-t*6.),uw=smoothstep(.02,-.02,lv)*step(.02,dip);
+      v+=sd*sin(lv*13.+t*4.)*.016*s*uw*smoothstep(0.,-.3,lv);
+      float L=max(1.2,.0115*s),w=dot(v-p[0],dir)/s,d,line=0.,cover=1.,top=1e5;
+      d=field(v,dir);float e=-d;d/=clamp(length(vec2(dFdx(d),dFdy(d)))/max(length(vec2(dFdx(vv.x),dFdy(vv.y)))*.7071,1e-4),mix(1.,.45,smoothstep(.30*s,.12*s,ff[0])),1.);
+      for(int i=0;i<5;i++){float nb=1e5;for(int j=0;j<5;j++)if(j!=i)nb=min(nb,ff[j]);float on=max(smoothstep(.60,.80,fu[i]),(i==0?smoothstep(.45,.6,fu[i]):smoothstep(.30,.44,fu[i]))*smoothstep(.04*s,.0,nb));line=max(line,(1.-smoothstep(L-.6,L+.6,abs(ff[i]+L)))*on*cover);float inn=smoothstep(.6,-.6,ff[i]);if(ff[i]<0.&&cover>.5&&on>.3)top=ff[i];e=min(e,mix(1e3,max(-ff[i],0.)+(1.-on)*.3*s,step(.5,inn*cover)));cover*=1.-inn*smoothstep(.0,.25,on);}
+      e/=s;float in1=smoothstep(.7,-.7,d);line=max(line*in1,1.-smoothstep(L-.6,L+.6,abs(d+L)));
+      vec3 o;float A;
+      vec3 base=mix(c,c*c*1.12,.5),dk=base*vec3(.52,.46,.5),cr=mix(c*.45+.55,vec3(1.,.93,.80),.62);
+      o=mix(dk,base,smoothstep(.0,.055,e)*.26+.74);o=mix(o,mix(c,vec3(1.),.14),.6*exp(-dot(vec2(sx,w+.62),vec2(sx,w+.62))*4.5));
+      o=mix(o,dk*.45,smoothstep(-.42,.22,w)*.85);o=mix(o,cr,line);
+      float fd=1.-smoothstep(.02,.62,w);A=max(in1*.97*fd,line*(1.-smoothstep(.2,.8,w)));
+      o=mix(o,vec3(.06,.44,.50)+o*.30,uw*.62);A*=mix(1.,.82,uw);
+      o=mix(o,vec3(.93,1.,1.),wet*(1.-uw)*.10*smoothstep(.02,.10,e));
       float nr=smoothstep(.2*s,-.02*s,d)*step(.02,dip),fo=(smoothstep(.05,.012,abs(lv))+.55*smoothstep(.035,.008,abs(lv+.13+.03*sin(t*3.+sx*5.)))*smoothstep(.34*s,.1*s,abs(d)))*nr*smoothstep(.5,.0,w);o=mix(o,vec3(.96,1.,1.),clamp(fo,0.,1.));A=max(A,clamp(fo,0.,1.)*.95);
       gl_FragColor=vec4(o,A);}`;
-  const skins = [0, 1].map(() => { const m = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.ShaderMaterial({ transparent: true, depthTest: false, depthWrite: false, side: THREE.DoubleSide, uniforms: { p: { value: Array.from({ length: 21 }, () => new THREE.Vector2()) }, s: { value: 1 }, dip: { value: 0 }, tip: { value: -2 }, t: { value: 0 }, wet: { value: 0 }, c: { value: new THREE.Color() } }, vertexShader: 'varying vec2 vv;void main(){vec4 w=modelMatrix*vec4(position,1.);vv=w.xy;gl_Position=projectionMatrix*viewMatrix*w;}', fragmentShader: frag })); m.frustumCulled = false; m.visible = false; over.add(m); return m; });
+  const skins = [0, 1].map(() => { const m = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.ShaderMaterial({ transparent: true, depthTest: false, depthWrite: false, side: THREE.DoubleSide, extensions: { derivatives: true }, uniforms: { p: { value: Array.from({ length: 21 }, () => new THREE.Vector2()) }, q: { value: Array.from({ length: 50 }, () => new THREE.Vector2()) }, s: { value: 1 }, dip: { value: 0 }, tip: { value: -2 }, t: { value: 0 }, wet: { value: 0 }, c: { value: new THREE.Color() } }, vertexShader: 'varying vec2 vv;void main(){vec4 w=modelMatrix*vec4(position,1.);vv=w.xy;gl_Position=projectionMatrix*viewMatrix*w;}', fragmentShader: frag })); m.frustumCulled = false; m.visible = false; over.add(m); return m; });
   let ai = null, wait = null, bad = false, lastV = -1, stamp = 0, ms = 40, pause = 0, seen = -9, hands = [], dwell = 0, near = -1, over2 = 0, runs = 0;
   function load() {
     if (ai || wait) return; bad = false; wait = (async () => { const m = await import(LIB + '/vision_bundle.mjs'), files = await m.FilesetResolver.forVisionTasks(LIB + '/wasm'), n = await m.HandLandmarker.createFromOptions(files, { baseOptions: { modelAssetPath: MODEL, delegate: 'CPU' }, runningMode: 'VIDEO', numHands: 2 }), k = document.createElement('canvas'); k.width = k.height = 64; k.getContext('2d').fillRect(0, 0, 64, 64); n.detectForVideo(k, stamp = performance.now()); ai = n; })().catch(() => { bad = true; }).finally(() => { wait = null; });
@@ -362,8 +365,12 @@ const palms = (() => {
     if (list[1] && (list[1].s < list[0].s * .6 || Math.hypot(list[1].c[0] - list[0].c[0], list[1].c[1] - list[0].c[1]) > list[0].s * 3)) list.length = 1; if (!list.length) return; seen = now();
     list.forEach(o => { const old = hands.find(q => !q.used && Math.hypot(q.c[0] - o.c[0], q.c[1] - o.c[1]) < o.s * (list.length > 1 ? 2.5 : 4)); if (old) { old.used = true; o.d = old.d; o.z = old.z; const h = Math.max(.02, now() - old.at), k = h < .4 ? .6 : 0; if (k && (!flick || Math.hypot(o.c[0] - old.c[0], o.c[1] - old.c[1]) > Math.hypot(flick.b[0] - flick.a[0], flick.b[1] - flick.a[1]))) flick = { a: old.c, b: o.c, h }; o.v = [0, 1].map(i => clamp(old.v[i] * (1 - k) + (o.c[i] - old.c[i]) / h * k, -1400, 1400)); } else o.v = [0, 0]; o.at = now(); if (!old) o.d = o.p.map(q => [...q]); }); hands = list;
   }
+  // นิ้วละเส้นโค้งเดียว: เรียบผ่านข้อนิ้ว โคนเริ่มจากในฝ่ามือ
+  function bones(P,to){const at=i=>P[i],mx=(a,b,k)=>[a[0]+(b[0]-a[0])*k,a[1]+(b[1]-a[1])*k];
+   for(let f=0;f<5;f++){const b=f*4+1,c=[mx(at(b),at(0),f?.22:.42),at(b),at(b+1),at(b+2),at(b+3)],n=c.length,K=[0,0,0,...Array.from({length:n-3},(_,i)=>(i+1)/(n-2)),1,1,1];
+    for(let j=0;j<10;j++){const u=Math.min(.99999,j/9);let k=2;while(u>=K[k+1])k++;const d=[0,1,2].map(i=>c[k-2+i]);for(let r=1;r<3;r++)for(let i=2;i>=r;i--){const a=(u-K[k-2+i])/(K[k+1+i-r]-K[k-2+i]);d[i]=mx(d[i-1],d[i],a);}to[f*10+j].set(d[2][0],d[2][1]);}}}
   function draw() { // มือใสเรืองขอบทับมือจริงพอดี
-    oc.right = innerWidth; oc.bottom = innerHeight; oc.updateProjectionMatrix(); const wu = water.material.uniforms, dpr = gl.getPixelRatio(); skins.forEach((m, k) => { const o = hands[k]; m.visible = !!o; if (!o) { wu.r.value.setComponent(k, 0); return; } const ax = o.d[0][0] - o.d[9][0], ay = o.d[0][1] - o.d[9][1], al = Math.hypot(ax, ay) || 1; wu.h.value[k].set((o.d[0][0] + o.d[9][0]) / 2 * dpr, (innerHeight - (o.d[0][1] + o.d[9][1]) / 2) * dpr, ax / al, -ay / al); wu.r.value.setComponent(k, (o.z || o.s) * dpr); const u = m.material.uniforms; let a = 1e9, b = 1e9, c = -1e9, d = -1e9; o.d.forEach((q, i) => { u.p.value[i].set(q[0], q[1]); a = Math.min(a, q[0]); b = Math.min(b, q[1]); c = Math.max(c, q[0]); d = Math.max(d, q[1]); }); o.z = o.z ? o.z + (o.s - o.z) * .25 : o.s; u.s.value = o.z; u.c.value.set(SKIN[seat]); u.dip.value = dip; const far2 = Math.min(...o.d.map(q => (q[0] - o.d[0][0]) * ax / al + (q[1] - o.d[0][1]) * ay / al)) / o.z; u.tip.value += (clamp(far2, -2.4, -.8) - u.tip.value) * .3; u.wet.value = clamp(wetT, 0, 1); u.t.value = now() % 1000; const e = o.z * 1.05; m.position.set((a + c) / 2, (b + d) / 2, 0); m.scale.set(c - a + e * 2, d - b + e * 2, 1); });
+    oc.right = innerWidth; oc.bottom = innerHeight; oc.updateProjectionMatrix(); const wu = water.material.uniforms, dpr = gl.getPixelRatio(); skins.forEach((m, k) => { const o = hands[k]; m.visible = !!o; if (!o) { wu.r.value.setComponent(k, 0); return; } const ax = o.d[0][0] - o.d[9][0], ay = o.d[0][1] - o.d[9][1], al = Math.hypot(ax, ay) || 1; wu.h.value[k].set((o.d[0][0] + o.d[9][0]) / 2 * dpr, (innerHeight - (o.d[0][1] + o.d[9][1]) / 2) * dpr, ax / al, -ay / al); wu.r.value.setComponent(k, (o.z || o.s) * dpr); const u = m.material.uniforms; let a = 1e9, b = 1e9, c = -1e9, d = -1e9; o.d.forEach((q, i) => { u.p.value[i].set(q[0], q[1]); a = Math.min(a, q[0]); b = Math.min(b, q[1]); c = Math.max(c, q[0]); d = Math.max(d, q[1]); }); bones(o.d, u.q.value); o.z = o.z ? o.z + (o.s - o.z) * .25 : o.s; u.s.value = o.z; u.c.value.set(SKIN[seat]); u.dip.value = dip; const far2 = Math.min(...o.d.map(q => (q[0] - o.d[0][0]) * ax / al + (q[1] - o.d[0][1]) * ay / al)) / o.z; u.tip.value += (clamp(far2, -2.4, -.8) - u.tip.value) * .3; u.wet.value = clamp(wetT, 0, 1); u.t.value = now() % 1000; const e = o.z * 1.05; m.position.set((a + c) / 2, (b + d) / 2, 0); m.scale.set(c - a + e * 2, d - b + e * 2, 1); });
   }
   function step(dt, ph) {
     if (ph !== 'play' && ph !== 'count') { hands = []; palm = null; draw(); return; } look(); if (now() - seen > .45) hands = [];
