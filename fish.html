@@ -334,8 +334,8 @@ const palms = (() => {
       for(int i=0;i<5;i++){float b=1e5,bu=0.;for(int j=0;j<9;j++){vec2 a=q[i*10+j],w=q[i*10+j+1]-a,o=v-a;float h=clamp(dot(o,w)/max(dot(w,w),.01),0.,1.),u=(float(j)+h)/9.,l=length(o-w*h)-rad(i,u)*s;if(l<b){b=l;bu=u;}}ff[i]=b;fu[i]=bu;}
       vec2 th=mix(p[1],(p[0]+p[5])*.5,.35);
       float g=1.,m=side(v,p[0],p[17],g);m=min(m,side(v,th,p[0],g));m=min(m,side(v,p[5],th,g));m=min(m,side(v,p[9],p[5],g));m=min(m,side(v,p[13],p[9],g));m=min(m,side(v,p[17],p[13],g));
-      float pm=smin(g*sqrt(m)-.125*s,seg(v,p[0]-dir*.15*s,p[0]+dir*1.2*s,.235,.265),.34*s);
-      pm=smin(pm,ff[0],.36*s);float a=smin(smin(smin(ff[1],ff[2],.02*s),ff[3],.02*s),ff[4],.02*s);return smin(a,pm,.12*s);}
+      float pm=smin(g*sqrt(m)-.125*s,seg(v,p[0]-dir*.15*s,p[0]+dir*1.2*s,.262,.285),.50*s);
+      vec2 ow=normalize(p[17]-p[5]+vec2(.001));pm=smin(pm,seg(v,mix(p[17],p[18],.85),mix(p[17],p[0],.28)+ow*.02*s,.086,.150),.20*s);pm=smin(pm,seg(v,mix(p[17],p[0],.28)+ow*.02*s,mix(p[17],p[0],.80)+ow*.02*s,.150,.215),.36*s);pm=smin(pm,seg(v,mix(p[5],p[6],.35),mix(p[5],p[0],.35),.112,.15),.20*s);pm=smin(pm,ff[0],.36*s);float a=smin(smin(smin(ff[1],ff[2],.02*s),ff[3],.02*s),ff[4],.02*s);return smin(a,pm,.12*s);}
     void main(){
       vec2 v=vv,dir=normalize(p[0]-p[9]+vec2(.001)),sd=vec2(-dir.y,dir.x);float sx=dot(v-p[0],sd)/s,lv=dot(v-p[0],dir)/s-mix(tip-.2,-.22,dip)-.045*sin(sx*7.+t*4.)-.02*sin(sx*17.-t*6.),uw=smoothstep(.02,-.02,lv)*step(.02,dip);
       v+=sd*sin(lv*13.+t*4.)*.016*s*uw*smoothstep(0.,-.3,lv);
