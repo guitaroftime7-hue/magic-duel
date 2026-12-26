@@ -42,7 +42,7 @@ input::placeholder{color:#ffffffa8;font-size:16px}
   <ul id="list"></ul>
   <div id="home"><div class="row"><button id="solo">ลองกับบอต</button><button id="make">สร้างห้อง</button></div><form class="row" id="join"><input id="num" inputmode="numeric" maxlength="4" autocomplete="off" placeholder="เลขห้อง" aria-label="เลขห้อง 4 หลัก"><button class="alt">เข้าห้องเพื่อน</button></form></div>
   <div class="row" id="sizes"><button class="alt" id="sm" aria-label="ย่อโต๊ะ">−</button><button class="alt" id="bg" aria-label="ขยายโต๊ะ">+</button></div>
-  <div class="row" id="lob" hidden><button id="go">เริ่มเล่น</button><button id="out" class="alt">ออก</button></div>
+  <div class="row" id="lob" hidden><button id="go">เริ่มเล่น</button><button id="send" class="alt">ส่งลิงก์</button><button id="out" class="alt">ออก</button></div>
 </div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script>
@@ -315,33 +315,66 @@ const load = () => lib || (lib = new Promise((ok, no) => { const s = document.cr
 const arr = (v, n) => Array.isArray(v) ? v.slice(0, n) : [], real = v => typeof v === 'number' && isFinite(v), vec = v => Array.isArray(v) && v.length === 3 && v.every(real) ? v.map(x => clamp(x, -5, 5)) : null;
 function push() { if (role === 'guest') { if (host && host.open) try { host.send({ h: hand, a: acts, p: press }); } catch (e) {} } else if (role === 'host') players.forEach((p, i) => { if (p.c && p.c.open) try { p.c.send({ ...S, t: now(), you: i, n: players.length }); } catch (e) {} }); }
 setInterval(() => { if (role !== 'guest' && S) { step(); } push(); }, 70);
-function step() { const t = now(); for (const p of [...players]) if (p.c && t - p.seen > 7) lose(p); referee(t); }
+let stepWas = 0; function step() { const t = now(); if (t - stepWas > 2) players.forEach(p => { p.seen += t - stepWas; }); stepWas = t; for (const p of [...players]) if (p.c && t - p.seen > 7) lose(p); referee(t); }
 function lose(p) { p.gone = true; p.hand = p.press = null; if (['lobby', 'end'].includes(S.ph)) { const i = players.indexOf(p); if (i >= 0) { players.splice(i, 1); S.tot.splice(i, 1); S.s.splice(i, 1); S.c.splice(i, 1); S.gain.splice(i, 1); } } view(); }
+/* ทางสำรองตอนเครือข่ายไม่ยอมให้มือถือต่อหากันตรงๆ (อยู่คนละที่ คนละเน็ต): ส่งข้อความผ่านเซิร์ฟเวอร์สาธารณะ (MQTT) ส่งแค่ตำแหน่งในเกม ไม่มีภาพกล้อง */
+const ROOM = 'miniparty-ice-', HUBS = ['wss://broker.emqx.io:8084/mqtt', 'wss://broker.hivemq.com:8884/mqtt'], enc = new TextEncoder(), dec = new TextDecoder(), rid = () => Math.random().toString(36).slice(2, 12); let links = [];
+function hub(url, topic, got, ready) {
+  let w = null, live = false, dead = false, again = 0; const str = s => { const b = enc.encode(s); return [b.length >> 8, b.length & 255, ...b]; };
+  const pack = (type, a, b = []) => { const h = [type]; let v = a.length + b.length; do { let d = v % 128; v = v >> 7; if (v) d |= 128; h.push(d); } while (v); const o = new Uint8Array(h.length + a.length + b.length); o.set(h); o.set(a, h.length); o.set(b, h.length + a.length); return o; };
+  const start = () => {
+    if (dead) return; let s, buf = new Uint8Array(0); try { s = w = new WebSocket(url, 'mqtt'); } catch (e) { return; } s.binaryType = 'arraybuffer'; s.onopen = () => s.send(pack(16, [...str('MQTT'), 4, 2, 0, 30, ...str('mp' + rid())]));
+    s.onmessage = e => { if (w !== s) return; const add = new Uint8Array(e.data), all = new Uint8Array(buf.length + add.length); all.set(buf); all.set(add, buf.length); buf = all;
+      for (;;) { let n = 0, m = 1, i = 1, b = 128; while (b & 128 && i < buf.length && i < 5) { b = buf[i++]; n += (b & 127) * m; m *= 128; } if (b & 128 || buf.length < i + n) return; const type = buf[0] >> 4, body = buf.slice(i, i + n); buf = buf.slice(i + n); if (type === 2) { if (body[1] === 0) s.send(pack(130, [0, 1, ...str(topic), 0])); } else if (type === 9) { live = true; if (ready) ready(); } else if (type === 3) { const k = body[0] << 8 | body[1]; let d = null; try { d = JSON.parse(dec.decode(body.subarray(2 + k))); } catch (x) {} if (d && typeof d === 'object') got(dec.decode(body.subarray(2, 2 + k)), d); } } };
+    s.onclose = () => { if (w !== s) return; live = false; if (!dead) again = setTimeout(start, 1500); };
+  };
+  const beat = setInterval(() => { if (live && w.readyState === 1) w.send(pack(192, [])); }, 20000); start();
+  const me = { url, get live() { return live; }, pub(t, o) { if (live && w && w.readyState === 1 && w.bufferedAmount < 16000) w.send(pack(48, str(t), enc.encode(JSON.stringify(o)))); }, wake() { const s = w; w = null; live = false; clearTimeout(again); if (s) s.close(); start(); }, stop() { dead = true; live = false; clearTimeout(again); clearInterval(beat); if (w) w.close(); } }; return me;
+}
+const wire = (h, out) => { const f = {}; let last = 0; const c = { relay: true, h, open: true, on(k, g) { f[k] = g; }, emit(k, d) { if (f[k]) f[k](d); }, send(o) { const n = now(); if (!c.open || n - last < .09 && !o.full) return; last = n; h.pub(out, o); }, close() { if (!c.open) return; c.open = false; h.pub(out, { x: 1 }); } }; return c; }; // ส่งไม่เกินราว 10 ครั้งต่อวินาที
+function enter(c, gid) { // มีคนต่อเข้ามา ไม่ว่าทางไหน คนเดียวกันต่อมาสองทางนับครั้งเดียว
+  if (role !== 'host' || !S || gid && players.some(q => q.gid === gid && !q.gone)) return c.close(); if (players.length > 3 || !['lobby', 'end'].includes(S.ph)) { c.send({ full: true }); return setTimeout(() => c.close(), 500); }
+  const q = { c, gid, seen: now(), n: 0, hand: null }; players.push(q); if (S.ph === 'end') { S.tot.push(0); S.s.push(0); S.c.push([]); S.gain.push(0); } view(); c.on('data', d => { q.seen = now(); if (!d || typeof d !== 'object') return; q.hand = vec(d.h); q.press = pair(d.p); for (const a of arr(d.a, 10)) if (Array.isArray(a) && real(a[0]) && a[0] > q.n) { q.n = a[0]; act(q, a[1], a[2]); } }); c.on('close', () => { if (!q.gone && role === 'host') lose(q); });
+}
+function serve(up) { // เจ้าของห้องเปิดรับทางสำรองไว้ด้วย
+  if (links.length) return; const room = ROOM + code; links = HUBS.map(u => { const got = (t, d) => { const g = t.split('/')[2]; if (!g || role !== 'host') return; const q = players.find(q => q.gid === g && !q.gone); if (!q) { if (!d.hi) return; const c = wire(h, room + '/d/' + g); return enter(c, g); } if (q.c.h !== h) return; if (d.x) q.c.emit('close'); else if (d.hi) q.seen = now(); else q.c.emit('data', d); }; const h = hub(u, room + '/u/+', got, up); return h; });
+}
 async function make() {
-  open(); $('txt').textContent = '…'; try { await load(); } catch (e) { return home('ต่ออินเทอร์เน็ตไม่ได้ ลองใหม่อีกครั้ง'); }
-  code = String(1000 + Math.floor(Math.random() * 9000)); const p = peer = new Peer('miniparty-ice-' + code);
-  p.on('open', () => { if (peer !== p) return; role = 'host'; S = fresh(); me = { seen: 1e9 }; players = [me]; view(); });
-  p.on('connection', c => c.on('open', () => {
-    if (peer !== p) return c.close(); if (players.length > 3 || !['lobby', 'end'].includes(S.ph)) { c.send({ full: true }); return setTimeout(() => c.close(), 500); }
-    const q = { c, seen: now(), n: 0, hand: null }; players.push(q); if (S.ph === 'end') { S.tot.push(0); S.s.push(0); S.c.push([]); S.gain.push(0); } view(); c.on('data', d => { q.seen = now(); if (!d || typeof d !== 'object') return; q.hand = vec(d.h); q.press = pair(d.p); for (const a of arr(d.a, 10)) if (Array.isArray(a) && real(a[0]) && a[0] > q.n) { q.n = a[0]; act(q, a[1], a[2]); } }); c.on('close', () => lose(q));
-  }));
-  p.on('error', e => { if (peer !== p) return; if (e.type === 'unavailable-id' && tries++ < 5) { p.destroy(); make(); } else if (role !== 'host') home('สร้างห้องไม่ได้ ลองใหม่อีกครั้ง'); }); p.on('disconnected', () => { if (peer === p && !p.destroyed) setTimeout(() => { try { p.reconnect(); } catch (e) {} }, 1000); });
+  open(); $('txt').textContent = '…'; if (peer) { const o = peer; peer = null; o.destroy(); } links.forEach(h => h.stop()); links = []; try { await load(); } catch (e) { return home('ต่ออินเทอร์เน็ตไม่ได้ ลองใหม่อีกครั้ง'); }
+  code = String(1000 + Math.floor(Math.random() * 9000)); const p = peer = new Peer(ROOM + code); const up = () => { if (peer !== p || role === 'host') return; role = 'host'; S = fresh(); me = { seen: 1e9 }; players = [me]; view(); serve(); }; /* ต่อเซิร์ฟเวอร์ใหม่กลางเกม ห้องเดิมต้องอยู่ครบ */
+  p.on('open', up); p.on('connection', c => c.on('open', () => { if (peer !== p) return c.close(); enter(c, c.metadata && typeof c.metadata.g === 'string' ? c.metadata.g : ''); }));
+  p.on('error', e => { if (peer !== p || role === 'host') return; if (e.type === 'unavailable-id' && tries++ < 5) make(); else serve(up); }); p.on('disconnected', () => { if (peer === p && !p.destroyed) setTimeout(() => { if (peer === p) try { p.reconnect(); } catch (e) {} }, 700); });
+  setTimeout(() => { if (peer === p && role !== 'host') serve(up); }, 5000); setTimeout(() => { if (peer === p && role !== 'host') home('สร้างห้องไม่ได้ ลองใหม่อีกครั้ง'); }, 14000);
 }
 async function join(c) {
-  open(); $('txt').textContent = '…'; try { await load(); } catch (e) { return home('ต่ออินเทอร์เน็ตไม่ได้ ลองใหม่อีกครั้ง'); }
-  const p = peer = new Peer(), late = setTimeout(() => { if (peer === p && role !== 'guest') home('ต่อห้องไม่ติด ลองให้ทุกเครื่องใช้ Wi-Fi เดียวกัน'); }, 14000);
-  p.on('error', e => { if (peer !== p) return; clearTimeout(late); home(e.type === 'peer-unavailable' ? 'ไม่พบห้องนี้ เช็กเลขกับเพื่อนอีกครั้ง' : 'ต่อห้องไม่ติด ลองใหม่อีกครั้ง'); });
-  p.on('open', () => { const h = p.connect('miniparty-ice-' + c, { serialization: 'json', reliable: true }); h.on('data', d => { if (peer !== p || !d || typeof d !== 'object') return; clearTimeout(late); if (d.full) return home('ห้องเต็มหรือกำลังเล่นอยู่ รอจบด่านแล้วเข้าใหม่'); if (!real(d.t) || !real(d.you)) return; host = h; code = c; if (role !== 'guest') { role = 'guest'; lead = -1e9; acts = []; actN = 0; } lead = Math.max(lead, d.t - now());
-      const key = S ? S.ph + S.n : ''; S = { ph: String(d.ph), n: clamp(d.n | 0, 1, 4), g: arr(d.g, 19).filter(g => Array.isArray(g) && g.length === 5 && g.every(real) && g[0] >= 0 && g[0] < 19), s: arr(d.s, 4).map(Number), tot: arr(d.tot, 4).map(Number), gain: arr(d.gain, 4).map(Number), h: arr(d.h, 4).map(vec), names: arr(d.names, 4).map(String), w: clamp(d.w | 0, 0, 7), cur: clamp(d.cur | 0, 0, 3) }; for (const k of ['go', 'end', 'round', 'seed', 't0', 'left', 'next', 'ready', 'len']) S[k] = +d[k] || 0; S.lose = real(d.lose) ? d.lose : -1; seat = clamp(d.you | 0, 0, 3); if (key !== S.ph + S.n) view(); }); h.on('close', () => { if (peer === p) home('เจ้าของห้องออกแล้ว'); }); });
+  open(); if (peer) { const o = peer; peer = null; o.destroy(); } links.forEach(h => h.stop()); links = []; host = null; $('txt').textContent = 'กำลังหาห้อง…';
+  const g = rid(), room = ROOM + c, t0 = now(); let q = null, dialAt = 1e9, missed = false, lastD = 0, tickAt = t0; const s = peer = { destroy() { clearInterval(tick); if (q) { const o = q; q = null; o.destroy(); } } };
+  const take = (h, d) => {
+    if (peer !== s || !d || typeof d !== 'object' || host && host !== h) return; if (d.full) return home('ห้องเต็มหรือกำลังเล่นอยู่ รอจบด่านแล้วเข้าใหม่'); if (!real(d.t) || !real(d.you)) return; lastD = now(); if (!host) { host = h; if (h.relay) { if (q) { const o = q; q = null; o.destroy(); } links.filter(l => l !== h.h).forEach(l => l.stop()); links = [h.h]; } else { links.forEach(l => l.stop()); links = []; } }
+    code = c; if (role !== 'guest') { role = 'guest'; lead = -1e9; acts = []; actN = 0; } lead = Math.max(lead, d.t - now()); // ข้อความที่มาไวสุดบอกเวลาตรงสุด
+    const key = S ? S.ph + S.n : ''; S = { ph: String(d.ph), n: clamp(d.n | 0, 1, 4), g: arr(d.g, 19).filter(g => Array.isArray(g) && g.length === 5 && g.every(real) && g[0] >= 0 && g[0] < 19), s: arr(d.s, 4).map(Number), tot: arr(d.tot, 4).map(Number), gain: arr(d.gain, 4).map(Number), h: arr(d.h, 4).map(vec), names: arr(d.names, 4).map(String), w: clamp(d.w | 0, 0, 7), cur: clamp(d.cur | 0, 0, 3) }; for (const k of ['go', 'end', 'round', 'seed', 't0', 'left', 'next', 'ready', 'len']) S[k] = +d[k] || 0; S.lose = real(d.lose) ? d.lose : -1; seat = clamp(d.you | 0, 0, 3); if (key !== S.ph + S.n) view();
+  };
+  const dial = () => { if (peer !== s || host || !q || q.destroyed || q.disconnected) return; dialAt = now() + 7; const h = q.connect(room, { serialization: 'json', reliable: true, metadata: { g } }); if (!h) return; h.on('data', d => take(h, d)); h.on('close', () => { if (peer === s && host === h) home('เจ้าของห้องออกแล้ว'); }); };
+  const spare = () => { if (links.length || host) return; links = HUBS.map(u => { const h = hub(u, room + '/d/' + g, (t, d) => { if (d.x) { if (peer === s && host === w) home('เจ้าของห้องออกแล้ว'); } else take(w, d); }, () => { if (!host) h.pub(room + '/u/' + g, { hi: 1 }); }), w = wire(h, room + '/u/' + g); return h; }); };
+  const tick = setInterval(() => { // หาไม่เจอก็ลองซ้ำ เผื่อเจ้าของห้องสลับไปส่งเลขห้องอยู่
+    const n = now(); if (n - tickAt > 2.5) lastD += n - tickAt; tickAt = n; if (peer !== s) return clearInterval(tick); if (host) { if (n - lastD > 45) home('หลุดจากห้อง ลองเข้าใหม่อีกครั้ง'); return; }
+    const w = n - t0; if (n > dialAt) dial(); if (missed || w > 3) spare(); links.forEach(h => h.pub(room + '/u/' + g, { hi: 1 })); if (w > 6) $('txt').textContent = `กำลังหาห้อง ${c}… ให้เจ้าของห้องเปิดหน้าเกมค้างไว้`; if (w > 60) home(missed ? 'ไม่พบห้องนี้ เช็กเลขห้อง และต้องอยู่ด่านเดียวกัน' : 'ต่อห้องไม่ติด ลองใหม่อีกครั้ง');
+  }, 1000);
+  try { await load(); } catch (e) { return; } if (peer !== s || host) return; q = new Peer(); q.on('open', dial); q.on('error', e => { if (peer !== s || host) return; if (e.type === 'peer-unavailable') { missed = true; dialAt = now() + 2.5; } });
 }
-function home(msg) { const p = peer; peer = host = null; if (p) try { p.destroy(); } catch (e) {} role = ''; S = null; players = []; seat = 0; count = 1; wasPh = ''; view(); if (msg) $('txt').textContent = msg; }
-function solo() { open(); role = 'solo'; S = fresh(); me = { seen: 1e9 }; players = [me, { bot: true }, { bot: true }]; begin(); view(); }
+let hidAt = 0; document.addEventListener('visibilitychange', () => { // กลับมาจากแอปอื่น มือถือมักตัดสายไปแล้ว ต่อใหม่ให้ห้องกลับมาหาเจอ
+  if (document.hidden) { hidAt = now(); return; } if (now() - hidAt < 3) return; links.forEach(h => h.wake()); if (role === 'host' && peer && !peer.destroyed) try { if (peer.disconnected) peer.reconnect(); else peer.disconnect(); } catch (e) {}
+});
+const invite = async () => { const url = location.origin + location.pathname + '?room=' + code; try { if (navigator.share) await navigator.share({ url }); else { await navigator.clipboard.writeText(url); $('txt').textContent = 'คัดลอกลิงก์แล้ว'; } } catch (e) {} }; $('send').onclick = invite;
+{ const r = (new URLSearchParams(location.search).get('room') || '').replace(/\D/g, ''); if (r.length === 4) $('num').value = r; }
+function home(msg) { if (host && host.relay) host.close(); if (role === 'host') players.forEach(q => { if (q.c && q.c.relay) q.c.close(); }); const p = peer, ls = links; links = []; setTimeout(() => ls.forEach(h => h.stop()), 300); peer = host = null; if (p) try { p.destroy(); } catch (e) {} role = ''; S = null; players = []; seat = 0; count = 1; wasPh = ''; view(); if (msg) $('txt').textContent = msg; }
+function solo() { if (peer) home(); open(); role = 'solo'; S = fresh(); me = { seen: 1e9 }; players = [me, { bot: true }, { bot: true }]; begin(); view(); }
 /* ---------- หน้าจอ ---------- */
 const label = i => i === seat ? 'นาย' : S.names[i] === 'บอต' ? 'บอต ' + i : 'P' + (i + 1), busy = () => !!S && S.ph === 'end' && T() - S.end < 4.6; let wasBusy = false;
 function view() {
   const ph = S ? S.ph : '', n = S ? (role === 'guest' ? S.n : players.length) : 1; count = Math.max(2, n); if (role !== 'guest') seat = 0; const play = ph === 'count' || ph === 'play' || busy(); $('panel').hidden = play; $('sizes').hidden = ph === 'end'; $('home').hidden = !!S; $('lob').hidden = !S; $('code').hidden = !(S && role === 'host') || ph === 'end'; if (play) return;
   if (!S) { $('ttl').textContent = 'ทุบน้ำแข็ง'; $('txt').textContent = camBad; $('list').innerHTML = ''; return; }
-  $('code').textContent = code; const lead2 = role !== 'guest'; $('go').hidden = !lead2; $('go').disabled = role === 'host' && n < 2; $('txt').textContent = camBad; if (ph === 'lobby') { $('ttl').textContent = `${n} / 4`; $('go').textContent = 'เริ่มเล่น'; $('list').innerHTML = ''; return; }
+  $('code').textContent = code; const lead2 = role !== 'guest'; $('go').hidden = !lead2; $('send').hidden = role !== 'host' || ph !== 'lobby'; $('go').disabled = role === 'host' && n < 2; $('txt').textContent = camBad; if (ph === 'lobby') { $('ttl').textContent = `${n} / 4`; $('go').textContent = 'เริ่มเล่น'; $('list').innerHTML = ''; return; }
   const l = S.s.map((v, i) => ({ v, i, g: S.gain[i] || 0, t: S.tot[i] || 0 })).sort((a, b) => b.g - a.g || b.v - a.v); $('ttl').textContent = S.lose === seat ? 'นายทำร่วง!' : label(S.lose) + ' ทำร่วง!'; $('go').textContent = 'เล่นรอบต่อไป'; $('list').innerHTML = l.map(o => `<li style="--c:${COL[o.i]}"><i></i>${label(o.i)}<b>+${o.g}</b><em>รวม ${o.t}</em></li>`).join('');
 }
 $('solo').onclick = solo; $('make').onclick = () => { tries = 0; make(); }; $('go').onclick = () => { open(); if (role !== 'guest' && S) { players.filter(p => p.gone).forEach(lose); if (role === 'solo' || players.length > 1) { begin(); view(); push(); } } }; $('out').onclick = () => home();
