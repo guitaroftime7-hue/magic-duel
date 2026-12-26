@@ -20,6 +20,14 @@ html,body{height:100%;overflow:hidden;background:#0c5564;color:var(--foam);font:
 #pts .me{outline:4px solid var(--foam)}
 #say{background:var(--foam);color:var(--ink);border-radius:12px;padding:8px 16px;font-weight:700;text-align:center;max-width:92%}
 #how{position:fixed;left:14px;bottom:max(14px,env(safe-area-inset-bottom));font-size:13px;color:#fff;background:#062b36a6;border-radius:8px;padding:2px 10px}
+#ai{position:fixed;right:14px;bottom:max(14px,env(safe-area-inset-bottom));max-width:62%;font-size:13px;color:#062b36;background:#ffc531;border-radius:8px;padding:2px 10px;z-index:3;pointer-events:none}
+#scan{position:fixed;left:50%;bottom:max(60px,calc(env(safe-area-inset-bottom) + 46px));transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;gap:10px;width:min(330px,calc(100% - 40px));text-align:center}
+#dial{position:relative;width:128px;height:128px}
+#ring{position:absolute;inset:0;border-radius:50%;box-shadow:0 0 0 4px var(--ink)}
+#pct{position:absolute;inset:20px;border-radius:50%;background:var(--ink);display:grid;place-items:center;font-size:27px;font-weight:800;color:var(--sun)}
+#dial::before{content:"";position:absolute;left:50%;top:-15px;transform:translateX(-50%);border:10px solid transparent;border-top:14px solid var(--sun);border-bottom:0}
+#tipS{background:var(--foam);color:var(--ink);border-radius:12px;padding:7px 14px;font-weight:700}
+#skip{flex:none;min-height:44px;padding:6px 22px;background:var(--ink);color:var(--foam);border:2px solid #ffffff8a}
 #big{position:fixed;inset:0;display:grid;place-items:center;font-size:min(38vw,190px);font-weight:900;color:var(--sun);-webkit-text-stroke:10px var(--ink);paint-order:stroke fill;pointer-events:none}
 #panel{position:fixed;left:50%;bottom:max(16px,env(safe-area-inset-bottom));transform:translateX(-50%);width:min(440px,calc(100% - 28px));max-height:calc(100% - 32px);overflow:auto;background:var(--ink);border-radius:20px;padding:20px}
 h1{font-size:34px;line-height:1.2;font-weight:900;color:var(--sun)}
@@ -43,7 +51,7 @@ input::placeholder{color:#ffffffa8;font-size:16px}
 <video id="v" playsinline muted autoplay></video>
 <canvas id="c" aria-label="สนามตักปลา"></canvas>
 <div id="hud" hidden><div id="pts"></div><div id="clock">45</div><div id="say" role="status" hidden></div><div id="how"></div></div>
-<div id="big" hidden></div>
+<div id="big" hidden></div><div id="ai" role="status" hidden></div><div id="scan" hidden><div id="dial"><div id="ring"></div><div id="pct">0%</div></div><div id="tipS"></div><button id="skip">เริ่มเลย</button></div>
 <div id="panel">
   <h1 id="ttl">ตักปลาใส่เรือ</h1>
   <p id="txt">แข่งกันช้อนปลา! ก้มตัวลงไปใกล้น้ำ ยื่นมือช้อนปลา แล้วพาไปที่เรือกลางวง หรือใช้นิ้วลากบนจอก็ได้ เดินไปหาปลาได้เลย ใครได้แต้มปลามากสุดใน 45 วินาทีชนะ ดูทางก่อนเดินด้วยนะ</p>
@@ -56,7 +64,7 @@ input::placeholder{color:#ffffffa8;font-size:16px}
 <script>
 'use strict';
 const $ = i => document.getElementById(i), D = Math.PI / 180, V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), clamp = (v, a, b) => Math.max(a, Math.min(b, v)), now = () => performance.now() / 1000;
-const COL = ['#3ddc6b', '#ff6b57', '#4aa8ff', '#c98bff'], SKIN = ['#2fc72b', '#f4513c', '#3b94f5', '#b06cf5'], EYE = 1.5, WATER = .1, LOW = .28, SEAT = 2, SIZE = .55, REACH = 2.7, POOL = 2.6, STEP = .42, BOAT = 1.12, ROUND = 45, FISH = 12, WORTH = [1, 3, -1], HOLD = 10;
+const COL = ['#3ddc6b', '#ff6b57', '#4aa8ff', '#c98bff'], SKIN = ['#2fc72b', '#f4513c', '#3b94f5', '#b06cf5'], EYE = 1.5, WATER = .1, LOW = .28, SEAT = 2, SIZE = .55, REACH = 2.7, POOL = 2.6, STEP = .42, BOAT = 1.12, ROUND = 45, FISH = 12, WORTH = [1, 3, -1], HOLD = 10, SCAN = 40;
 const HOME = [$('ttl').textContent, $('txt').textContent], LEGEND = '<li>กวาดมือแรงๆ<b>น้ำพัดปลา</b></li><li>ปลาการ์ตูน<b>1 แต้ม</b></li><li>ปลาทอง<b>3 แต้ม</b></li><li>ปลาปักเป้า<b>ลบ 1 แต้ม</b></li>'; $('list').innerHTML = LEGEND;
 
 /* ---------- ภาพ ---------- */
@@ -67,9 +75,9 @@ const blob = (m, x, y, z, a, b, c) => { const o = new THREE.Mesh(ball, m); o.pos
 /* น้ำ: นิ่งและสีเรียบ ขยับเฉพาะที่ถูกแตะ เป็นวงเส้นขาวหนาบางไม่เท่ากันแบบวาดมือ มีเงาใต้มือและปลา */
 const RINGS = 18, SHADES = 14, LIFE = 1.7, ringR = (age, s) => .03 + (.15 + .17 * s) * (1 - Math.exp(-age * 2.1));
 const water = (() => {
-  const m = new THREE.Mesh(new THREE.CircleGeometry(7, 48).rotateX(-Math.PI / 2), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, extensions: { derivatives: true }, uniforms: { fl: { value: null }, fo: { value: 0 }, dp: { value: 1 }, t: { value: 0 }, h: { value: [0, 1].map(() => new THREE.Vector4()) }, r: { value: new THREE.Vector2() }, k: { value: Array.from({ length: RINGS }, () => new THREE.Vector4()) }, a: { value: Array.from({ length: SHADES }, () => new THREE.Vector4()) }, b: { value: new THREE.Vector3() } },
+  const m = new THREE.Mesh(new THREE.CircleGeometry(7, 48).rotateX(-Math.PI / 2), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, extensions: { derivatives: true }, uniforms: { fl: { value: null }, fo: { value: 0 }, ya: { value: 0 }, dp: { value: 1 }, t: { value: 0 }, h: { value: [0, 1].map(() => new THREE.Vector4()) }, r: { value: new THREE.Vector2() }, k: { value: Array.from({ length: RINGS }, () => new THREE.Vector4()) }, a: { value: Array.from({ length: SHADES }, () => new THREE.Vector4()) }, b: { value: new THREE.Vector3() } },
     vertexShader: 'varying vec2 w;void main(){w=position.xz;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
-    fragmentShader: `precision highp float;varying vec2 w;uniform float t;uniform vec4 h[2];uniform vec2 r;uniform vec4 k[${RINGS}];uniform vec4 a[${SHADES}];uniform vec3 b;uniform sampler2D fl;uniform float fo,dp;
+    fragmentShader: `precision highp float;varying vec2 w;uniform float t;uniform vec4 h[2];uniform vec2 r;uniform vec4 k[${RINGS}];uniform vec4 a[${SHADES}];uniform vec3 b;uniform sampler2D fl;uniform float fo,dp,ya;
       float arm(vec4 a,float s){if(s<1.)return 1.;vec2 q=gl_FragCoord.xy-a.xy,d=a.zw*s*5.;float u=clamp(dot(q,d)/dot(d,d),0.,1.);return smoothstep(.3,.62,length(q-d*u)/(s*mix(1.,1.45,u)));}
       void main(){
         float d=length(w),px=length(fwidth(w))*.7+.0005,ink=0.,lift=0.;vec2 bend=vec2(0.);
@@ -86,7 +94,7 @@ const water = (() => {
         z=(z+vec2(.035,0.))/vec2(.51,.285);float an=atan(z.y,z.x),bl=length(z)-1.03-.03*sin(an*3.+t*.5),bw=.028+.022*sin(an*2.-t*.35)+.012*sin(an*5.+t*.3);ink=max(ink,smoothstep(px*3.,-px*3.,abs(bl)-bw)*.92);
         vec2 wx=dFdx(w),wy=dFdy(w);float pw=max(1e-5,length(vec2(length(wx),length(wy)))*.7),wa=atan(w.y,w.x),out_=(fo>.5?5.:3.3)+.13*sin(wa*3.+t*.2)+.08*sin(wa*5.-t*.15)-d; // ระยะจากขอบ เป็นพิกเซล
         vec2 on=w/max(d,.001);float sd=clamp(out_/max(1e-5,length(vec2(dot(on,wx),dot(on,wy)))),-200.,200.);
-        vec3 T=-normalize(cameraPosition-vec3(w.x,${WATER},w.y));vec2 fu=.5+.5*normalize(T.xz+vec2(1e-5))*acos(clamp(-T.y,-1.,1.))/1.92;const float o1=1.3/1024.;
+        vec3 T=-normalize(cameraPosition-vec3(w.x,${WATER},w.y));T.xz=vec2(T.x*cos(ya)-T.z*sin(ya),T.x*sin(ya)+T.z*cos(ya));vec2 fu=.5+.5*normalize(T.xz+vec2(1e-5))*acos(clamp(-T.y,-1.,1.))/1.92;const float o1=1.3/1024.;
         float fp=(texture2D(fl,fu).r*2.+texture2D(fl,fu+vec2(o1,o1)).r+texture2D(fl,fu+vec2(-o1,o1)).r+texture2D(fl,fu+vec2(o1,-o1)).r+texture2D(fl,fu-vec2(o1,o1)).r)/6.;
         float fd=clamp((fp-.5)/max(length(vec2(dFdx(fp),dFdy(fp))),.003/dp),-200.,200.);
         if(fo>.5){float pd=(1.-length(z*vec2(.51,.285)/vec2(.74,.5)))*.55/pw;for(int i=0;i<${SHADES};i++){if(a[i].w<.01)continue;vec2 o=w-a[i].xy;float l=length(o);vec2 e=o/max(l,.001);pd=max(pd,(a[i].z*1.1+.1+.012*sin(atan(o.y,o.x)*3.+t+a[i].x*9.)-l)/max(1e-5,length(vec2(dot(e,wx),dot(e,wy)))));}
@@ -220,7 +228,7 @@ function swim(f, t, out) { // ลอยช้าๆ อยู่แถวจุ�
   return out.set(px, WATER - .008 + (u < 1 && k !== 2 ? Math.sin(u * Math.PI) * .16 : 0) + Math.sin(t * 1.3 + s) * .006, pz);
 }
 const tmpA = V(), tmpB = V(), fresh = () => ({ ph: 'lobby', go: 0, end: 0, f: [], s: [], tot: [], gain: [], h: [], names: [], round: 0, seq: 0 });
-function begin() { const t = now(), n = players.length; if (S.tot.length !== n) S.tot = players.map(() => 0); S.names = players.map(p => p.bot ? 'บอต' : 'P'); S.ph = 'count'; S.go = t + 3.6; S.end = S.go + ROUND; S.s = players.map(() => 0); S.gain = []; S.round++; S.f = []; while (S.f.length < FISH) S.f.push(newFish(t)); players.forEach(p => { p.brain = null; }); }
+function begin() { const t = now(), n = players.length; if (S.tot.length !== n) S.tot = players.map(() => 0); S.names = players.map(p => p.bot ? 'บอต' : 'P'); S.ph = 'scan'; S.go = t + SCAN; S.end = S.go + ROUND; floor.start(); S.s = players.map(() => 0); S.gain = []; S.round++; S.f = []; while (S.f.length < FISH) S.f.push(newFish(t)); players.forEach(p => { p.brain = null; }); }
 function act(p, type, i) {
   if (type === 'push') { if (S.ph === 'play' && players.includes(p)) shove(p, i); return; }
   const s = players.indexOf(p), f = S.f[i]; if (S.ph !== 'play' || !f || s < 0) return;
@@ -230,6 +238,7 @@ function act(p, type, i) {
 }
 function referee(t) {
   players.forEach((p, i) => { S.h[i] = p.hand || 0; }); S.names = players.map(p => p.bot ? 'บอต' : 'P');
+  if (S.ph === 'scan' && (t >= S.go || players.every(p => p.bot || p.gone || (p === me ? floor.done : p.done)))) { S.ph = 'count'; S.go = t + 3.6; S.end = S.go + ROUND; }
   if (S.ph === 'count' && t >= S.go) S.ph = 'play';
   if (S.ph !== 'play') return; S.f.forEach((f, i) => { if (f[0] >= 10 && t > f[3]) S.f[i] = newFish(t); else if (f[0] >= 0 && f[0] < 10 && players[f[0]] && players[f[0]].gone) f[0] = -1; });
   players.forEach((p, s) => { // บอตช้อนช้ากว่าคน และพลาดบ้าง
@@ -245,7 +254,7 @@ function send(type, i) { if (role === 'guest') { acts = [...acts, [++actN, type,
 let peer = null, host = null, code = '', lib = null, tries = 0;
 const load = () => lib || (lib = new Promise((ok, no) => { const s = document.createElement('script'); s.src = 'https://cdnjs.cloudflare.com/ajax/libs/peerjs/1.5.4/peerjs.min.js'; s.onload = ok; s.onerror = () => { lib = null; s.remove(); no(); }; document.head.append(s); }));
 const arr = (v, n) => Array.isArray(v) ? v.slice(0, n) : [], real = v => typeof v === 'number' && isFinite(v), vec = v => Array.isArray(v) && v.length === 3 && v.every(real) ? v.map(x => clamp(x, -5, 5)) : null;
-function push() { if (role === 'guest') { if (host && host.open) try { host.send({ h: hand, a: acts }); } catch (e) {} } else if (role === 'host') players.forEach((p, i) => { if (p.c && p.c.open) try { p.c.send({ ...S, t: now(), you: i, n: players.length }); } catch (e) {} }); }
+function push() { if (role === 'guest') { if (host && host.open) try { host.send({ h: hand, a: acts, d: floor.done ? 1 : 0 }); } catch (e) {} } else if (role === 'host') players.forEach((p, i) => { if (p.c && p.c.open) try { p.c.send({ ...S, t: now(), you: i, n: players.length }); } catch (e) {} }); }
 setInterval(() => { if (role !== 'guest' && S) { step(); } push(); }, 70);
 function step() { const t = now(); for (const p of [...players]) if (p.c && t - p.seen > 7) lose(p); referee(t); }
 function lose(p) { p.gone = true; p.hand = null; if (['lobby', 'end'].includes(S.ph)) { const i = players.indexOf(p); if (i >= 0) { players.splice(i, 1); S.tot.splice(i, 1); S.s.splice(i, 1); S.gain.splice(i, 1); } } view(); }
@@ -255,7 +264,7 @@ async function make() {
   p.on('open', () => { if (peer !== p) return; role = 'host'; S = fresh(); me = { seen: 1e9 }; players = [me]; view(); });
   p.on('connection', c => c.on('open', () => {
     if (peer !== p) return c.close(); if (players.length > 3 || !['lobby', 'end'].includes(S.ph)) { c.send({ full: true }); return setTimeout(() => c.close(), 500); }
-    const q = { c, seen: now(), n: 0, hand: null }; players.push(q); if (S.ph === 'end') { S.tot.push(0); S.s.push(0); S.gain.push(0); } view(); c.on('data', d => { q.seen = now(); if (!d || typeof d !== 'object') return; q.hand = vec(d.h); for (const a of arr(d.a, 10)) if (Array.isArray(a) && real(a[0]) && a[0] > q.n) { q.n = a[0]; act(q, a[1], a[2]); } }); c.on('close', () => lose(q));
+    const q = { c, seen: now(), n: 0, hand: null }; players.push(q); if (S.ph === 'end') { S.tot.push(0); S.s.push(0); S.gain.push(0); } view(); c.on('data', d => { q.seen = now(); if (!d || typeof d !== 'object') return; q.hand = vec(d.h); q.done = d.d === 1; for (const a of arr(d.a, 10)) if (Array.isArray(a) && real(a[0]) && a[0] > q.n) { q.n = a[0]; act(q, a[1], a[2]); } }); c.on('close', () => lose(q));
   }));
   p.on('error', e => { if (peer !== p) return; if (e.type === 'unavailable-id' && tries++ < 5) { p.destroy(); make(); } else if (role !== 'host') home('สร้างห้องไม่ได้ ลองใหม่อีกครั้ง'); }); p.on('disconnected', () => { if (peer === p && !p.destroyed) setTimeout(() => { try { p.reconnect(); } catch (e) {} }, 1000); });
 }
@@ -273,7 +282,7 @@ function solo() { open(); role = 'solo'; S = fresh(); me = { seen: 1e9 }; player
 const label = i => i === seat ? 'นาย' : S.names[i] === 'บอต' ? 'บอต ' + i : 'P' + (i + 1);
 function say(t, s = 1.6) { $('say').textContent = t; $('say').hidden = false; sayT = s; }
 function view() {
-  const ph = S ? S.ph : '', n = S ? (role === 'guest' ? S.n : players.length) : 1; count = Math.max(2, n); if (role !== 'guest') seat = 0; const play = ph === 'count' || ph === 'play'; $('panel').hidden = play; $('hud').hidden = !play; $('home').hidden = !!S; $('lob').hidden = !S; $('code').hidden = !(S && role === 'host'); if (play) return;
+  const ph = S ? S.ph : '', n = S ? (role === 'guest' ? S.n : players.length) : 1; count = Math.max(2, n); if (role !== 'guest') seat = 0; const play = ph === 'scan' || ph === 'count' || ph === 'play'; $('scan').hidden = ph !== 'scan'; $('panel').hidden = play; $('hud').hidden = !play; $('home').hidden = !!S; $('lob').hidden = !S; $('code').hidden = !(S && role === 'host'); if (play) return;
   if (!S) { [$('ttl').textContent, $('txt').textContent] = HOME; $('list').innerHTML = LEGEND; return; }
   $('code').textContent = code; const lead2 = role !== 'guest'; $('go').hidden = !lead2; $('go').disabled = role === 'host' && n < 2;
   if (ph === 'lobby') { $('ttl').textContent = `ในห้องมี ${n} จาก 4 คน`; $('txt').textContent = role === 'host' ? 'ให้เพื่อนเปิดลิงก์นี้แล้วใส่เลขห้อง ยืนล้อมวงหันหน้าเข้าหากัน ครบแล้วกดเริ่ม' : 'ยืนล้อมวงหันหน้าเข้าหากัน แล้วรอเจ้าของห้องกดเริ่ม'; $('go').textContent = n < 2 ? 'รอเพื่อน' : 'เริ่มเล่น'; $('list').innerHTML = LEGEND; return; }
@@ -381,9 +390,9 @@ const palms = (() => {
 })();
 /* ---------- หาพื้นห้อง: AI แยกพื้นออกจากของในภาพกล้อง (ทำในเครื่องนี้) แล้วจำเป็นแผนที่ตามทิศที่มอง หันกล้องแล้วขอบน้ำจึงติดอยู่กับที่ ---------- */
 const floor = (() => {
-  const ROOM = /[?&]room\b/.test(location.search), ORT = 'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.17.3/dist/', NET = 'https://huggingface.co/Xenova/segformer-b0-finetuned-ade-512-512/resolve/main/onnx/model_quantized.onnx';
-  const brain = `let ses=null;const M=[.485,.456,.406],S=[.229,.224,.225],FL=[3,6,9,11,13,21,26,28,29,52,54,60,94,109];
-onmessage=async e=>{const d=e.data;try{if(d.load){importScripts('${ORT}ort.wasm.min.js');ort.env.wasm.numThreads=1;ort.env.wasm.wasmPaths='${ORT}';ses=await ort.InferenceSession.create('${NET}',{executionProviders:['wasm']});return postMessage({ready:1});}
+  const ROOM = !/[?&]plain\b/.test(location.search), CDN = ['https://cdn.jsdelivr.net/npm/onnxruntime-web@1.17.3/dist/', 'https://unpkg.com/onnxruntime-web@1.17.3/dist/'], NET = 'https://huggingface.co/Xenova/segformer-b0-finetuned-ade-512-512/resolve/main/onnx/model_quantized.onnx';
+  const brain = ORT => `let ses=null;const M=[.485,.456,.406],S=[.229,.224,.225],FL=[3,6,9,11,13,21,26,28,29,52,54,60,94,109];
+onmessage=async e=>{const d=e.data;try{if(d.load){importScripts('${ORT}ort.wasm.min.js');ort.env.wasm.numThreads=1;ort.env.wasm.wasmPaths='${ORT}';const r=await fetch('${NET}');if(!r.ok)throw Error('net '+r.status);let buf;if(r.body&&r.body.getReader){const R=r.body.getReader(),P=[];let got=0,all=+r.headers.get('content-length')||4e6,at=0;for(;;){const{done,value}=await R.read();if(done)break;P.push(value);got+=value.length;if(performance.now()-at>250){at=performance.now();postMessage({pct:Math.min(99,Math.round(got/all*100))});}}buf=new Uint8Array(got);let o=0;for(const p of P){buf.set(p,o);o+=p.length;}}else buf=new Uint8Array(await r.arrayBuffer());postMessage({pct:100});ses=await ort.InferenceSession.create(buf,{executionProviders:['wasm']});return postMessage({ready:1});}
 const {px,w,h}=d,n=w*h,x=new Float32Array(n*3),t=performance.now();for(let i=0;i<n;i++)for(let c=0;c<3;c++)x[c*n+i]=(px[i*4+c]/255-M[c])/S[c];
 const r=await ses.run({pixel_values:new ort.Tensor('float32',x,[1,3,h,w])}),o=r.logits,C=o.dims[1],H=o.dims[2],W=o.dims[3],N=W*H,L=o.data,out=new Uint8Array(N*2);
 for(let i=0;i<N;i++){let mx=-1e9;for(let c=0;c<C;c++){const v=L[c*N+i];if(v>mx)mx=v;}let b=0,a=0;for(let c=0;c<C;c++){const v=L[c*N+i]-mx;if(v>-9)b+=Math.exp(v);}for(const c of FL)a+=Math.exp(L[c*N+i]-mx);out[i*2]=a/b*255;out[i*2+1]=Math.exp(L[12*N+i]-mx)/b*255;}
@@ -394,32 +403,42 @@ postMessage({W,H,out,ms:performance.now()-t},[out.buffer]);}catch(x){postMessage
     vec2 S(vec2 u){vec4 c=texture2D(m,u);return vec2(c.r,c.a);}
     vec2 soft(vec2 u){vec2 x=u*n-.5,f=fract(x);x-=f;vec2 i=1.-f,a=i*i*i/6.,b=(4.-6.*f*f+3.*f*f*f)/6.,d=f*f*f/6.,e=1.-a-b-d,g=a+b,h=d+e,s=(x-.5+b/g)/n,t=(x+1.5+d/h)/n;return g.y*(g.x*S(s)+h.x*S(vec2(t.x,s.y)))+h.y*(g.x*S(vec2(s.x,t.y))+h.x*S(t));}
     void main(){float r=length(q);if(r>1.)discard;float a=r*1.92;vec3 v=R*vec3(q/max(r,1e-5)*sin(a),-cos(a)).xzy;if(v.z>-.05)discard;vec2 s=v.xy*f/-v.z*.5+.5;vec2 b=min(s,1.-s);float e=min(b.x,b.y);
-    ${ext ? 'if(e>.05||e<-.3)discard;vec2 c=soft(vec2(clamp(s.x,.03,.97),1.-clamp(s.y,.03,.97)));gl_FragColor=vec4(c.x,0.,0.,1.);' : 'if(e<0.)discard;vec2 c=soft(vec2(s.x,1.-s.y));gl_FragColor=vec4(c.x,0.,0.,k*smoothstep(0.,.05,e)*(1.-hand*smoothstep(.25,.6,c.y)));'}}`;
+    ${ext ? 'if(e<-.3)discard;vec2 c=soft(vec2(clamp(s.x,.03,.97),1.-clamp(s.y,.03,.97)));gl_FragColor=vec4(c.x,0.,0.,1.);' : 'if(e<0.)discard;vec2 c=soft(vec2(s.x,1.-s.y));gl_FragColor=vec4(c.x,0.,0.,k*smoothstep(0.,.05,e)*(1.-hand*smoothstep(.25,.6,c.y)));'}}`;
   const base = { uniforms: U, vertexShader: vs, depthTest: false, depthWrite: false, transparent: true, blending: THREE.CustomBlending }, quad = new THREE.PlaneGeometry(2, 2);
   const seen = new THREE.ShaderMaterial({ ...base, fragmentShader: fs(false), blendSrc: THREE.SrcAlphaFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendSrcAlpha: THREE.OneFactor, blendDstAlpha: THREE.OneMinusSrcAlphaFactor }); // ส่วนที่กล้องเห็น
   const guess = new THREE.ShaderMaterial({ ...base, fragmentShader: fs(true), blendSrc: THREE.OneMinusDstAlphaFactor, blendDst: THREE.DstAlphaFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor }); // นอกจอที่ยังไม่เคยเห็น เดาต่อจากขอบภาพไปก่อน
   const pane = new THREE.Mesh(quad, seen); pane.frustumCulled = false; sc.add(pane);
-  let w = null, ready = false, busy = false, bad = '', next = 0, runs = 0, ms = 0, tex = null; const q = new THREE.Quaternion(), M4 = new THREE.Matrix4(), f = new THREE.Vector2(); let turn = 0, hand = 0;
+  let w = null, ready = false, busy = false, bad = '', next = 0, runs = 0, ms = 0, tex = null; const q = new THREE.Quaternion(), M4 = new THREE.Matrix4(), f = new THREE.Vector2(); let turn = 0, hand = 0, tryN = 0, small = false, base0 = 0, skip = false, t0 = 0, cov = Array(12).fill(0), full = false; const a3 = V(), b3 = V(); const tell = m => { $('ai').textContent = m; $('ai').hidden = !m; };
   function load() {
-    if (!ROOM || w || bad) return; try { w = new Worker(URL.createObjectURL(new Blob([brain], { type: 'text/javascript' }))); } catch (e) { return fail(String(e)); }
-    w.onerror = e => fail(e.message || 'worker'); w.onmessage = e => { const d = e.data; busy = false; if (d.err) return fail(d.err); if (d.ready) { ready = true; return; } ms = ms ? ms + (d.ms - ms) * .2 : d.ms; next = performance.now() + Math.min(150, d.ms * .25); merge(d); }; w.postMessage({ load: 1 });
+    if (!ROOM || w || bad) return; tell('กำลังโหลด AI หาพื้น'); try { w = new Worker(URL.createObjectURL(new Blob([brain(CDN[tryN % 2])], { type: 'text/javascript' }))); } catch (e) { return fail(String(e)); }
+    w.onerror = e => fail(e.message || 'worker'); w.onmessage = e => { const d = e.data; if (d.pct) return tell(d.pct < 100 ? `กำลังโหลด AI หาพื้น ${d.pct}%` : 'กำลังเปิด AI หาพื้น'); busy = false; if (d.err) return fail(d.err); if (d.ready) { ready = true; tell(feed() ? 'กำลังหาพื้นห้อง' : 'AI หาพื้นพร้อมแล้ว'); return; } ms = ms ? ms + (d.ms - ms) * .2 : d.ms; next = performance.now() + Math.min(150, d.ms * .25); merge(d); }; w.postMessage({ load: 1 });
   }
-  function fail(m) { bad = m || 'x'; ready = false; if (w) w.terminate(); w = null; water.material.uniforms.fo.value = 0; say('หาพื้นห้องไม่ได้ ใช้น้ำแบบเดิมไปก่อน', 3); }
+  function fail(m) { ready = busy = false; if (w) w.terminate(); w = null; if (++tryN < 3) { tell('โหลด AI ไม่ติด กำลังลองใหม่'); setTimeout(load, 1200); return; } bad = m || 'x'; tell('AI หาพื้นไม่ทำงาน: ' + bad.slice(0, 90)); water.material.uniforms.fo.value = 0; say('หาพื้นห้องไม่ได้ ใช้น้ำแบบเดิมไปก่อน', 3); }
   function merge(d) {
     if (!tex || tex.image.width !== d.W || tex.image.height !== d.H) { if (tex) tex.dispose(); tex = new THREE.DataTexture(d.out, d.W, d.H, THREE.LuminanceAlphaFormat); tex.minFilter = tex.magFilter = THREE.LinearFilter; tex.unpackAlignment = 1; U.m.value = tex; U.n.value.set(d.W, d.H); } tex.image.data = d.out; tex.needsUpdate = true;
     U.R.value.setFromMatrix4(M4.makeRotationFromQuaternion(q.clone().conjugate())); U.f.value.copy(f); U.k.value = runs ? .75 / (1 + turn * .8) : 1; U.hand.value = hand;
-    const ac = gl.autoClear; gl.autoClear = false; gl.setRenderTarget(map); if (!runs) { gl.setClearColor(0, 0); gl.clear(); } for (const m of [seen, guess]) { pane.material = m; gl.render(sc, oc); } gl.setRenderTarget(null); gl.autoClear = ac;
-    if (!runs++) { water.material.uniforms.fl.value = map.texture; water.material.uniforms.fo.value = 1; say('เจอพื้นห้องแล้ว ส่องกล้องไปรอบๆ ได้เลย', 2.5); }
+    const ac = gl.autoClear; gl.autoClear = false; gl.setRenderTarget(map); if (!runs) { gl.setClearColor(0, 0); gl.clear(); } for (const m of [guess, seen]) { pane.material = m; gl.render(sc, oc); } gl.setRenderTarget(null); gl.autoClear = ac;
+    tell(''); if (ms > 480) small = true; if (!runs++) { water.material.uniforms.fl.value = map.texture; water.material.uniforms.fo.value = 1; if (S && S.ph !== 'scan') say('เจอพื้นห้องแล้ว', 2); }
+    const [h, low] = head(q); if (low) for (let i = 0; i < 12; i++) if (Math.abs(Math.atan2(Math.sin(h - i * Math.PI / 6), Math.cos(h - i * Math.PI / 6))) < 21 * D) cov[i] = 1;
   }
+  function head(k) { const a = a3.set(0, 0, -1).applyQuaternion(k), b = b3.set(0, 1, 0).applyQuaternion(k), y = a.y; return [Math.atan2(-a.x - b.x, -a.z - b.z), y < -.1 && y > -.96, y]; } // ทิศที่หัน และกล้องก้มพอเห็นพื้นไหม
+  const count12 = () => cov.reduce((a, b) => a + b, 0), done = () => !ROOM || !!bad || skip || count12() >= 11 || !feed() && now() - t0 > 4;
+  function start() { skip = full = false; t0 = now(); }
+  function dial() { // วงบอกว่าส่องพื้นไปทางไหนแล้วบ้าง ลูกศรบนคือทิศที่กล้องหันอยู่
+    const [h, low, y] = head(a4.setFromAxisAngle(UP, -base0).multiply(cam.quaternion)), c = count12(), ok = done(), key = cov.join(''); $('ring').style.transform = `rotate(${(h / D).toFixed(1)}deg)`; const pct = ok ? 100 : Math.min(99, Math.round(c / 11 * 100));
+    if (key + ok !== dialKey) { dialKey = key + ok; $('ring').style.background = `conic-gradient(from -15deg,${cov.map((_, j) => `${cov[(12 - j) % 12] || ok ? '#3ddc6b' : '#f3fbf755'} ${j * 30 + 1}deg ${j * 30 + 29}deg,#062b36 ${j * 30 + 29}deg ${j * 30 + 31}deg`).join(',')})`; $('pct').textContent = pct + '%'; $('skip').hidden = ok; if (ok && !full) { full = true; beep(600, 1200, .2, 'triangle', .1); } }
+    const m = ok ? 'ครบแล้ว รอเพื่อนสแกนแป๊บ' : !ready ? 'รอ AI โหลดแป๊บ' : !low ? (y >= -.1 ? 'ก้มกล้องลงให้เห็นพื้น' : 'เงยกล้องขึ้นอีกนิด') : sw.turn > 1.6 ? 'หมุนช้าลงหน่อย' : 'หมุนตัวช้าๆ ส่องพื้นให้รอบห้อง'; if ($('tipS').textContent !== m) $('tipS').textContent = m;
+  }
+  let dialKey = ''; const a4 = new THREE.Quaternion(); $('skip').onclick = () => { skip = true; };
   function look() {
-    water.material.uniforms.dp.value = gl.getPixelRatio(); const v = feed(); if (!ready || busy || !v || v.readyState < 2 || !v.videoWidth || performance.now() < next) return;
-    const W = innerWidth, H = innerHeight, h = W > H ? 320 : 448, k = clamp(Math.round(h * W / H / 32) * 32, 224, 512); if (cv.width !== k || cv.height !== h) { cv.width = k; cv.height = h; }
+    water.material.uniforms.dp.value = gl.getPixelRatio(); water.material.uniforms.ya.value = base0 = angle(seat) + (sensor ? off : 0); const v = feed(); if (!ready || busy || !v || v.readyState < 2 || !v.videoWidth || performance.now() < next) return;
+    const W = innerWidth, H = innerHeight, h = W > H ? 320 : small ? 352 : 448, k = clamp(Math.round(h * W / H / 32) * 32, 224, 512); if (cv.width !== k || cv.height !== h) { cv.width = k; cv.height = h; }
     const z = Math.max(W / v.videoWidth, H / v.videoHeight), sw_ = W / z, sh = H / z; g.drawImage(v, (v.videoWidth - sw_) / 2, (v.videoHeight - sh) / 2, sw_, sh, 0, 0, k, h); const px = g.getImageData(0, 0, k, h).data;
-    q.copy(cam.quaternion); f.set(cam.projectionMatrix.elements[0], cam.projectionMatrix.elements[5]); turn = sw.turn; hand = palm || held >= 0 && by === 'hand' ? 1 : 0; busy = true; w.postMessage({ px, w: k, h }, [px.buffer]);
+    q.setFromAxisAngle(UP, -base0).multiply(cam.quaternion); f.set(cam.projectionMatrix.elements[0], cam.projectionMatrix.elements[5]); turn = sw.turn; hand = palm || held >= 0 && by === 'hand' ? 1 : 0; busy = true; w.postMessage({ px, w: k, h }, [px.buffer]);
   }
-  return { ROOM, load, look, map, get info() { return { ready, bad, runs, ms: Math.round(ms) }; } };
+  return { ROOM, load, look, map, start, dial, cov, get done() { return done(); }, get info() { return { ready, bad, runs, ms: Math.round(ms) }; } };
 })();
-if (floor.ROOM) { HOME[0] = 'ตักปลา: สแกนห้อง'; HOME[1] = 'น้ำจะท่วมเฉพาะพื้นห้องจริง ส่องกล้องไปที่พื้นรอบๆ ก่อน แล้วก้มลงไปช้อนปลาใส่เรือกลางวง ครั้งแรกโหลดสักครู่ ดูทางก่อนเดินด้วยนะ'; }
+if (floor.ROOM) { HOME[1] = 'น้ำจะท่วมเฉพาะพื้นห้องจริง ส่องกล้องไปที่พื้นรอบๆ ก่อน แล้วก้มตัวลงไปช้อนปลา พาไปที่เรือกลางวง ใครได้แต้มปลามากสุดใน 45 วินาทีชนะ ดูทางก่อนเดินด้วยนะ'; floor.load(); }
 /* ---------- วาดทุกเฟรม ---------- */
 let tipAt = 0, last = now(), chipKey = '', bigWas = '';
 let slowT = 0, slowN = 0; function pace(g) { // เครื่องวาดไม่ทันก็ลดความละเอียดลงทีละขั้น
@@ -427,8 +446,8 @@ let slowT = 0, slowN = 0; function pace(g) { // เครื่องวาด�
 }
 function frame() {
   requestAnimationFrame(frame); const n = now(), gap = n - last, dt = Math.min(.05, gap); last = n; pace(gap); const t = T(), ph = S ? S.ph : 'menu';
-  if (ph !== wasPh) { if (ph === 'count' || ph === 'end' || ph === 'play') view(); if (ph === 'count') { held = -1; hand = null; say('หันหน้าเข้ากลางวง', 3); } if (ph === 'play') { tipAt = n + 6; say(palms.tip(), 3.5); beep(600, 1300, .3, 'square', .07); } if (ph === 'end') { held = -1; hand = null; beep(900, 300, .6, 'triangle', .14); } wasPh = ph; }
-  if (sensor && ph !== 'play' && ph !== 'end') face();
+  if (ph !== wasPh) { if (ph === 'scan' || ph === 'count' || ph === 'end' || ph === 'play') view(); if (ph === 'scan') { held = -1; hand = null; if (role === 'guest') floor.start(); } if (ph === 'count') { held = -1; hand = null; say('หันหน้าเข้ากลางวง', 3); } if (ph === 'play') { tipAt = n + 6; say(palms.tip(), 3.5); beep(600, 1300, .3, 'square', .07); } if (ph === 'end') { held = -1; hand = null; beep(900, 300, .6, 'triangle', .14); } wasPh = ph; }
+  if (sensor && ph !== 'play' && ph !== 'end' && ph !== 'scan') face();
   if (ph !== 'play' && ph !== 'end') goal.copy(pos.copy(at(seat, SEAT, 0))); pos.lerp(goal, 1 - Math.exp(-dt * 5)); if (ph !== 'play') { bend = vy = 0; bent = false; beg = 0; } eyeY += (EYE - Math.max(0, bend - .08) * 1.3 - eyeY) * (1 - Math.exp(-dt * 9)); cam.position.set(pos.x, eyeY, pos.z); Q0.setFromAxisAngle(UP, angle(seat) + (sensor ? off : dragYaw)); sensor ? cam.quaternion.copy(raw) : cam.quaternion.setFromEuler(e3.set(dragPitch, 0, 0, 'YXZ')); cam.quaternion.premultiply(Q0); cam.updateMatrixWorld(); floor.look();
   water.material.uniforms.t.value = n % 1000; rings.forEach(q => { if (q.w > 0 && (q.z += dt) > LIFE) q.w = 0; }); rings.sort((a, b) => b.z - a.z); // เก่าไปใหม่ วงใหม่ลบเส้นเก่าที่อยู่ข้างใน
   sweep(dt, n, ph); palms.step(dt, ph); dunk(dt, n, ph); const grip = ptr();
@@ -454,7 +473,7 @@ function frame() {
   if (ph === 'play' && tipAt && n > tipAt && sayT <= 0) { tipAt = 0; if (!pushes && (palms.on || sensor)) say('กวาดมือแรงๆ ให้น้ำพัดปลา', 2.6); }
   if (sayT > 0 && (sayT -= dt) <= 0) $('say').hidden = true;
   let big = ''; if (ph === 'count') { const c = Math.ceil(S.go - t); big = c > 3 ? '' : c > 0 ? String(c) : 'ลุย!'; } if (big !== bigWas) { bigWas = big; $('big').textContent = big; $('big').hidden = !big; if (big) beep(440, 440, .1, 'square', .05); }
-  if (ph === 'count' || ph === 'play') { const left = Math.ceil(clamp(S.end - t, 0, ROUND)), key = left + S.s.join() + seat; if (key !== chipKey) { chipKey = key; $('how').textContent = sensor ? 'ก้าวเท้าเพื่อเดิน' : 'ลากจอเพื่อหันมอง'; $('clock').textContent = left; $('clock').classList.toggle('hot', left <= 10); $('pts').innerHTML = S.s.map((v, i) => `<span class="${i === seat ? 'me' : ''}" style="--c:${COL[i]}">${label(i)}<b>${v}</b></span>`).join(''); if (left <= 5 && left > 0 && ph === 'play') beep(880, 880, .07, 'square', .05); } }
+  if (ph === 'scan') floor.dial(n); if (ph === 'scan' || ph === 'count' || ph === 'play') { const left = Math.ceil(clamp(S.end - t, 0, ROUND)), key = left + S.s.join() + seat; if (key !== chipKey) { chipKey = key; $('how').textContent = sensor ? 'ก้าวเท้าเพื่อเดิน' : 'ลากจอเพื่อหันมอง'; $('clock').textContent = left; $('clock').classList.toggle('hot', left <= 10); $('pts').innerHTML = S.s.map((v, i) => `<span class="${i === seat ? 'me' : ''}" style="--c:${COL[i]}">${label(i)}<b>${v}</b></span>`).join(''); if (left <= 5 && left > 0 && ph === 'play') beep(880, 880, .07, 'square', .05); } }
   gl.autoClear = true; gl.render(scene, cam); if (palms.on) { gl.autoClear = false; gl.render(palms.over, palms.oc); if (held >= 0 && by === 'hand') { gl.clearDepth(); cam.layers.set(1); gl.render(scene, cam); cam.layers.set(0); } } // มือทับน้ำ แล้วปลาทับมือ
 }
 const demo = Array.from({ length: 7 }, () => newFish(0)); view(); frame();
