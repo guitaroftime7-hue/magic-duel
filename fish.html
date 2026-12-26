@@ -54,7 +54,7 @@ input::placeholder{color:#ffffffa8;font-size:16px}
 <div id="big" hidden></div><div id="ai" role="status" hidden></div><div id="scan" hidden><div id="dial"><div id="ring"></div><div id="pct">0%</div></div><div id="tipS"></div><button id="skip">เริ่มเลย</button></div>
 <div id="panel">
   <h1 id="ttl">ตักปลาใส่เรือ</h1>
-  <p id="txt">แข่งกันช้อนปลา! ก้มตัวลงไปใกล้น้ำ ยื่นมือช้อนปลา แล้วพาไปที่เรือกลางวง หรือใช้นิ้วลากบนจอก็ได้ เดินไปหาปลาได้เลย ใครได้แต้มปลามากสุดใน 45 วินาทีชนะ ดูทางก่อนเดินด้วยนะ</p>
+  <p id="txt">แข่งกันช้อนปลา! ก้มนิดๆ ยื่นมือช้อนปลา แล้วพาไปที่เรือกลางวง หรือใช้นิ้วลากบนจอก็ได้ เดินไปหาปลาได้เลย ใครได้แต้มปลามากสุดใน 45 วินาทีชนะ ดูทางก่อนเดินด้วยนะ</p>
   <div id="code" hidden></div>
   <ul id="list"></ul>
   <div id="home"><div class="row"><button id="solo">ลองกับบอต</button><button id="make">สร้างห้อง</button></div><form class="row" id="join"><input id="num" inputmode="numeric" maxlength="4" autocomplete="off" placeholder="เลขห้อง" aria-label="เลขห้อง 4 หลัก"><button class="alt">เข้าห้องเพื่อน</button></form></div>
@@ -64,7 +64,7 @@ input::placeholder{color:#ffffffa8;font-size:16px}
 <script>
 'use strict';
 const $ = i => document.getElementById(i), D = Math.PI / 180, V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), clamp = (v, a, b) => Math.max(a, Math.min(b, v)), now = () => performance.now() / 1000;
-const COL = ['#3ddc6b', '#ff6b57', '#4aa8ff', '#c98bff'], SKIN = ['#2fc72b', '#f4513c', '#3b94f5', '#b06cf5'], EYE = 1.5, WATER = .1, LOW = .28, SEAT = 2, SIZE = .55, REACH = 2.7, POOL = 2.6, STEP = .42, BOAT = 1.12, ROUND = 45, FISH = 12, WORTH = [1, 3, -1], HOLD = 10, SCAN = 40;
+const COL = ['#3ddc6b', '#ff6b57', '#4aa8ff', '#c98bff'], SKIN = ['#2fc72b', '#f4513c', '#3b94f5', '#b06cf5'], EYE = 1.5, WATER = .25, LOW = .16, SEAT = 2, SIZE = .55, REACH = 2.7, POOL = 2.6, STEP = .42, BOAT = 1.12, ROUND = 45, FISH = 12, WORTH = [1, 3, -1], HOLD = 10, SCAN = 40;
 const HOME = [$('ttl').textContent, $('txt').textContent], LEGEND = '<li>กวาดมือแรงๆ<b>น้ำพัดปลา</b></li><li>ปลาการ์ตูน<b>1 แต้ม</b></li><li>ปลาทอง<b>3 แต้ม</b></li><li>ปลาปักเป้า<b>ลบ 1 แต้ม</b></li>'; $('list').innerHTML = LEGEND;
 
 /* ---------- ภาพ ---------- */
@@ -191,7 +191,7 @@ function squat(a, dt) {
 }
 const stoop = () => bent || now() - bendAt > 1; // เครื่องที่ไม่มีเซนเซอร์ไม่ต้องก้ม
 function lowOk(add) { // ต้องก้มถึงจะช้อนได้ ถ้าเซนเซอร์จับไม่ได้จริงๆ จ่อค้างไว้ก็ยังช้อนติด
-  if (stoop()) { beg = 0; return true; } if ((beg += add) >= 3) { beg = 0; return true; } if (now() - lowAt > 1.6) { lowAt = now(); say('ก้มลงไปอีก ถึงจะช้อนได้', 1.5); } return false;
+  if (stoop()) { beg = 0; return true; } if ((beg += add) >= 1.2) { beg = 0; return true; } if (now() - lowAt > 1.6) { lowAt = now(); say('ก้มอีกนิดเดียว', 1.2); } return false;
 }
 let sensor = false, off = 0, seat = 0, count = 1, dragYaw = 0, dragPitch = -.58; const raw = new THREE.Quaternion(), Q0 = new THREE.Quaternion(), Q1 = new THREE.Quaternion(-Math.SQRT1_2, 0, 0, Math.SQRT1_2), e3 = new THREE.Euler(), UP = V(0, 1, 0), Z = V(0, 0, 1);
 addEventListener('deviceorientation', e => { if (e.alpha === null || e.beta === null) return; const o = (screen.orientation && screen.orientation.angle) || window.orientation || 0; raw.setFromEuler(e3.set(e.beta * D, e.alpha * D, -e.gamma * D, 'YXZ')).multiply(Q1).multiply(Q0.setFromAxisAngle(Z, -o * D)); const b = e.beta * D, g = (e.gamma || 0) * D; upD.set(-Math.cos(b) * Math.sin(g), Math.sin(b), Math.cos(b) * Math.cos(g)); upOk = true; if (!sensor) { sensor = true; face(); } });
@@ -284,7 +284,7 @@ function solo() { open(); role = 'solo'; S = fresh(); me = { seen: 1e9 }; player
 const label = i => i === seat ? 'นาย' : S.names[i] === 'บอต' ? 'บอต ' + i : 'P' + (i + 1);
 function say(t, s = 1.6) { $('say').textContent = t; $('say').hidden = false; sayT = s; }
 function view() {
-  const ph = S ? S.ph : '', n = S ? (role === 'guest' ? S.n : players.length) : 1; count = Math.max(2, n); if (role !== 'guest') seat = 0; const play = ph === 'scan' || ph === 'count' || ph === 'play'; $('scan').hidden = ph !== 'scan'; $('panel').hidden = play; $('hud').hidden = !play; $('home').hidden = !!S; $('lob').hidden = !S; $('code').hidden = !(S && role === 'host'); if (play) return;
+  const ph = S ? S.ph : '', n = S ? (role === 'guest' ? S.n : players.length) : 1; count = Math.max(2, n); if (role !== 'guest') seat = 0; const play = ph === 'scan' || ph === 'count' || ph === 'play'; $('scan').hidden = ph !== 'scan' || !floor.ROOM; $('panel').hidden = play; $('hud').hidden = !play; $('home').hidden = !!S; $('lob').hidden = !S; $('code').hidden = !(S && role === 'host'); if (play) return;
   if (!S) { [$('ttl').textContent, $('txt').textContent] = HOME; $('list').innerHTML = LEGEND; return; }
   $('code').textContent = code; const lead2 = role !== 'guest'; $('go').hidden = !lead2; $('go').disabled = role === 'host' && n < 2;
   if (ph === 'lobby') { $('ttl').textContent = `ในห้องมี ${n} จาก 4 คน`; $('txt').textContent = role === 'host' ? 'ให้เพื่อนเปิดลิงก์นี้แล้วใส่เลขห้อง ยืนล้อมวงหันหน้าเข้าหากัน ครบแล้วกดเริ่ม' : 'ยืนล้อมวงหันหน้าเข้าหากัน แล้วรอเจ้าของห้องกดเริ่ม'; $('go').textContent = n < 2 ? 'รอเพื่อน' : 'เริ่มเล่น'; $('list').innerHTML = LEGEND; return; }
@@ -388,11 +388,11 @@ const palms = (() => {
     if (held >= 0 && by === 'hand') { if (!palm) { if (now() - seen > .9) slip('มือหลุดกล้อง ปลาหนีไปแล้ว!'); } else if (overBoat()) { if ((over2 += dt) > .12) { over2 = 0; land(); } } else over2 = 0; return; }
     if (!palm || held >= 0 || finger || now() < rest || sweepV > 1.1 || now() - sweepAt < .3) { dwell = 0; near = -1; return; } const k = nearest(palm, Math.max(38, palm.s * .55), .12); if (k >= 0 && !lowOk(dt)) { near = -1; dwell = 0; return; } if (k !== near) { near = k; dwell = 0; } else if (k >= 0 && (dwell += dt) > (S.f[k][2] === 2 ? .5 : .1)) { dwell = 0; near = -1; grab(k, 'hand'); } // ปลาปักเป้าต้องจ่อนานกว่า กันโดนโดยไม่ตั้งใจ
   }
-  return { load, step, over, oc, get on() { return hands.length > 0; }, get info() { return { ready: !!ai, bad, ms: Math.round(ms), n: hands.length, runs, palm }; }, tip: () => !feed() ? 'แตะปลาค้างไว้ แล้วลากไปปล่อยลงเรือกลางวง' : ai ? 'ก้มลงไปช้อนปลา แล้วพาไปที่เรือกลางวง' : bad ? 'จับมือไม่ได้ ใช้นิ้วแตะปลาแล้วลากไปที่เรือแทน' : 'กำลังโหลดตัวจับมือ ใช้นิ้วแตะปลาไปก่อนได้' };
+  return { load, step, over, oc, get on() { return hands.length > 0; }, get info() { return { ready: !!ai, bad, ms: Math.round(ms), n: hands.length, runs, palm }; }, tip: () => !feed() ? 'แตะปลาค้างไว้ แล้วลากไปปล่อยลงเรือกลางวง' : ai ? 'ก้มนิดๆ แล้วช้อนปลา พาไปที่เรือกลางวง' : bad ? 'จับมือไม่ได้ ใช้นิ้วแตะปลาแล้วลากไปที่เรือแทน' : 'กำลังโหลดตัวจับมือ ใช้นิ้วแตะปลาไปก่อนได้' };
 })();
 /* ---------- หาพื้นห้อง: AI แยกพื้นออกจากของในภาพกล้อง (ทำในเครื่องนี้) แล้วจำเป็นแผนที่ตามทิศที่มอง หันกล้องแล้วขอบน้ำจึงติดอยู่กับที่ ---------- */
 const floor = (() => {
-  const ROOM = !/[?&]plain\b/.test(location.search), CDN = ['https://cdn.jsdelivr.net/npm/onnxruntime-web@1.17.3/dist/', 'https://unpkg.com/onnxruntime-web@1.17.3/dist/'], NET = 'https://huggingface.co/Xenova/segformer-b0-finetuned-ade-512-512/resolve/main/onnx/model_quantized.onnx';
+  const ROOM = /[?&]room\b/.test(location.search), CDN = ['https://cdn.jsdelivr.net/npm/onnxruntime-web@1.17.3/dist/', 'https://unpkg.com/onnxruntime-web@1.17.3/dist/'], NET = 'https://huggingface.co/Xenova/segformer-b0-finetuned-ade-512-512/resolve/main/onnx/model_quantized.onnx';
   const N = 768, NC = N / 4;
   const brain = ORT => `let ses=null;const M=[.485,.456,.406],S=[.229,.224,.225],FL=[3,6,9,11,13,21,26,28,29,52,54,60,94,109],N=${N},C4=${NC},LIM=1.92;
 let D=null,ID=null,V=null,TS=null,TM=null;const ss=(a,b,x)=>{x=(x-a)/(b-a);x=x<0?0:x>1?1:x;return x*x*(3-2*x);};
@@ -477,7 +477,7 @@ function frame() {
   requestAnimationFrame(frame); const n = now(), gap = n - last, dt = Math.min(.05, gap); last = n; pace(gap); const t = T(), ph = S ? S.ph : 'menu';
   if (ph !== wasPh) { if (ph === 'scan' || ph === 'count' || ph === 'end' || ph === 'play') view(); if (ph === 'scan') { held = -1; hand = null; if (role === 'guest') floor.start(); } if (ph === 'count') { held = -1; hand = null; say('หันหน้าเข้ากลางวง', 3); } if (ph === 'play') { tipAt = n + 6; say(palms.tip(), 3.5); beep(600, 1300, .3, 'square', .07); } if (ph === 'end') { held = -1; hand = null; beep(900, 300, .6, 'triangle', .14); } wasPh = ph; }
   if (sensor && ph !== 'play' && ph !== 'end' && ph !== 'scan') { face(); if (ph === 'count') off -= floor.place(dt, role === 'solo').da; }
-  if (ph !== 'play' && ph !== 'end') goal.copy(pos.copy(at(seat, ph === 'count' ? floor.spot.r : SEAT, 0))); pos.lerp(goal, 1 - Math.exp(-dt * 5)); if (ph !== 'play') { bend = vy = 0; bent = false; beg = 0; } eyeY += (EYE - Math.max(0, bend - .08) * 1.3 - eyeY) * (1 - Math.exp(-dt * 9)); cam.position.set(pos.x, eyeY, pos.z); Q0.setFromAxisAngle(UP, angle(seat) + (sensor ? off : dragYaw)); sensor ? cam.quaternion.copy(raw) : cam.quaternion.setFromEuler(e3.set(dragPitch, 0, 0, 'YXZ')); cam.quaternion.premultiply(Q0); cam.updateMatrixWorld(); floor.look();
+  if (ph !== 'play' && ph !== 'end') goal.copy(pos.copy(at(seat, ph === 'count' ? floor.spot.r : SEAT, 0))); pos.lerp(goal, 1 - Math.exp(-dt * 5)); if (ph !== 'play') { bend = vy = 0; bent = false; beg = 0; } eyeY += (EYE - Math.max(0, bend - .06) * 1.7 - eyeY) * (1 - Math.exp(-dt * 9)); cam.position.set(pos.x, eyeY, pos.z); Q0.setFromAxisAngle(UP, angle(seat) + (sensor ? off : dragYaw)); sensor ? cam.quaternion.copy(raw) : cam.quaternion.setFromEuler(e3.set(dragPitch, 0, 0, 'YXZ')); cam.quaternion.premultiply(Q0); cam.updateMatrixWorld(); floor.look();
   water.material.uniforms.t.value = n % 1000; rings.forEach(q => { if (q.w > 0 && (q.z += dt) > LIFE) q.w = 0; }); rings.sort((a, b) => b.z - a.z); // เก่าไปใหม่ วงใหม่ลบเส้นเก่าที่อยู่ข้างใน
   sweep(dt, n, ph); palms.step(dt, ph); dunk(dt, n, ph); const grip = ptr();
   if (held >= 0 && grip) { // ปลาอยู่ในมือ ลอยอยู่ใต้ปลายนิ้ว
