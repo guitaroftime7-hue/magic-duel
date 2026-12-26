@@ -20,14 +20,6 @@ html,body{height:100%;overflow:hidden;background:#0c5564;color:var(--foam);font:
 #pts .me{outline:4px solid var(--foam)}
 #say{background:var(--foam);color:var(--ink);border-radius:12px;padding:8px 16px;font-weight:700;text-align:center;max-width:92%}
 #how{position:fixed;left:14px;bottom:max(14px,env(safe-area-inset-bottom));font-size:13px;color:#fff;background:#062b36a6;border-radius:8px;padding:2px 10px}
-#ai{position:fixed;right:14px;bottom:max(14px,env(safe-area-inset-bottom));max-width:62%;font-size:13px;color:#062b36;background:#ffc531;border-radius:8px;padding:2px 10px;z-index:3;pointer-events:none}
-#scan{position:fixed;left:50%;bottom:max(60px,calc(env(safe-area-inset-bottom) + 46px));transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;gap:10px;width:min(330px,calc(100% - 40px));text-align:center}
-#dial{position:relative;width:128px;height:128px}
-#ring{position:absolute;inset:0;border-radius:50%;box-shadow:0 0 0 4px var(--ink)}
-#pct{position:absolute;inset:20px;border-radius:50%;background:var(--ink);display:grid;place-items:center;font-size:27px;font-weight:800;color:var(--sun)}
-#dial::before{content:"";position:absolute;left:50%;top:-15px;transform:translateX(-50%);border:10px solid transparent;border-top:14px solid var(--sun);border-bottom:0}
-#tipS{background:var(--foam);color:var(--ink);border-radius:12px;padding:7px 14px;font-weight:700}
-#skip{flex:none;min-height:44px;padding:6px 22px;background:var(--ink);color:var(--foam);border:2px solid #ffffff8a}
 #big{position:fixed;inset:0;display:grid;place-items:center;font-size:min(38vw,190px);font-weight:900;color:var(--sun);-webkit-text-stroke:10px var(--ink);paint-order:stroke fill;pointer-events:none}
 #panel{position:fixed;left:50%;bottom:max(16px,env(safe-area-inset-bottom));transform:translateX(-50%);width:min(440px,calc(100% - 28px));max-height:calc(100% - 32px);overflow:auto;background:var(--ink);border-radius:20px;padding:20px}
 h1{font-size:34px;line-height:1.2;font-weight:900;color:var(--sun)}
@@ -51,10 +43,10 @@ input::placeholder{color:#ffffffa8;font-size:16px}
 <video id="v" playsinline muted autoplay></video>
 <canvas id="c" aria-label="สนามตักปลา"></canvas>
 <div id="hud" hidden><div id="pts"></div><div id="clock">45</div><div id="say" role="status" hidden></div><div id="how"></div></div>
-<div id="big" hidden></div><div id="ai" role="status" hidden></div><div id="scan" hidden><div id="dial"><div id="ring"></div><div id="pct">0%</div></div><div id="tipS"></div><button id="skip">เริ่มเลย</button></div>
+<div id="big" hidden></div>
 <div id="panel">
   <h1 id="ttl">ตักปลาใส่เรือ</h1>
-  <p id="txt">แข่งกันช้อนปลา! ก้มนิดๆ ยื่นมือช้อนปลา แล้วพาไปที่เรือกลางวง หรือใช้นิ้วลากบนจอก็ได้ เดินไปหาปลาได้เลย ใครได้แต้มปลามากสุดใน 45 วินาทีชนะ ดูทางก่อนเดินด้วยนะ</p>
+  <p id="txt">แข่งกันช้อนปลา! ยื่นมือไปหน้ากล้องเพื่อช้อนปลา แล้วพาไปที่เรือกลางวง หรือใช้นิ้วลากบนจอก็ได้ เดินไปหาปลาได้เลย ใครได้แต้มปลามากสุดใน 45 วินาทีชนะ ดูทางก่อนเดินด้วยนะ</p>
   <div id="code" hidden></div>
   <ul id="list"></ul>
   <div id="home"><div class="row"><button id="solo">ลองกับบอต</button><button id="make">สร้างห้อง</button></div><form class="row" id="join"><input id="num" inputmode="numeric" maxlength="4" autocomplete="off" placeholder="เลขห้อง" aria-label="เลขห้อง 4 หลัก"><button class="alt">เข้าห้องเพื่อน</button></form></div>
@@ -64,7 +56,7 @@ input::placeholder{color:#ffffffa8;font-size:16px}
 <script>
 'use strict';
 const $ = i => document.getElementById(i), D = Math.PI / 180, V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), clamp = (v, a, b) => Math.max(a, Math.min(b, v)), now = () => performance.now() / 1000;
-const COL = ['#3ddc6b', '#ff6b57', '#4aa8ff', '#c98bff'], SKIN = ['#2fc72b', '#f4513c', '#3b94f5', '#b06cf5'], EYE = 1.5, WATER = .25, LOW = .16, SEAT = 2, SIZE = .55, REACH = 2.7, POOL = 2.6, STEP = .42, BOAT = 1.12, ROUND = 45, FISH = 12, WORTH = [1, 3, -1], HOLD = 10, SCAN = 40;
+const COL = ['#3ddc6b', '#ff6b57', '#4aa8ff', '#c98bff'], SKIN = ['#2fc72b', '#f4513c', '#3b94f5', '#b06cf5'], EYE = 1.5, WATER = .72, SEAT = 2, SIZE = .55, REACH = 2.35, POOL = 2.6, STEP = .42, BOAT = 1.12, ROUND = 45, FISH = 12, WORTH = [1, 3, -1], HOLD = 10;
 const HOME = [$('ttl').textContent, $('txt').textContent], LEGEND = '<li>กวาดมือแรงๆ<b>น้ำพัดปลา</b></li><li>ปลาการ์ตูน<b>1 แต้ม</b></li><li>ปลาทอง<b>3 แต้ม</b></li><li>ปลาปักเป้า<b>ลบ 1 แต้ม</b></li>'; $('list').innerHTML = LEGEND;
 
 /* ---------- ภาพ ---------- */
@@ -73,13 +65,11 @@ const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(62, 1, .05, 3
 const lin = c => new THREE.Color(c).convertSRGBToLinear(), mat = (c, o = {}) => new THREE.MeshStandardMaterial({ color: lin(c), roughness: .5, ...o }), ball = new THREE.SphereGeometry(1, 20, 14);
 const blob = (m, x, y, z, a, b, c) => { const o = new THREE.Mesh(ball, m); o.position.set(x, y, z); o.scale.set(a, b, c); return o; };
 /* น้ำ: นิ่งและสีเรียบ ขยับเฉพาะที่ถูกแตะ เป็นวงเส้นขาวหนาบางไม่เท่ากันแบบวาดมือ มีเงาใต้มือและปลา */
-const RINGS = 18, SHADES = 14, LIFE = 1.7, ringR = (age, s) => .03 + (.15 + .17 * s) * (1 - Math.exp(-age * 2.1));
+const RINGS = 18, SHADES = 8, LIFE = 1.7, ringR = (age, s) => .03 + (.15 + .17 * s) * (1 - Math.exp(-age * 2.1));
 const water = (() => {
-  const m = new THREE.Mesh(new THREE.CircleGeometry(7, 48).rotateX(-Math.PI / 2), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, extensions: { derivatives: true }, uniforms: { fl: { value: null }, fm: { value: null }, gl: { value: null }, gm: { value: null }, fk: { value: 1 }, fo: { value: 0 }, ya: { value: 0 }, dp: { value: 1 }, t: { value: 0 }, h: { value: [0, 1].map(() => new THREE.Vector4()) }, r: { value: new THREE.Vector2() }, k: { value: Array.from({ length: RINGS }, () => new THREE.Vector4()) }, a: { value: Array.from({ length: SHADES }, () => new THREE.Vector4()) }, b: { value: new THREE.Vector3() } },
+  const m = new THREE.Mesh(new THREE.CircleGeometry(7, 48).rotateX(-Math.PI / 2), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, extensions: { derivatives: true }, uniforms: { t: { value: 0 }, h: { value: [0, 1].map(() => new THREE.Vector4()) }, r: { value: new THREE.Vector2() }, k: { value: Array.from({ length: RINGS }, () => new THREE.Vector4()) }, a: { value: Array.from({ length: SHADES }, () => new THREE.Vector4()) }, b: { value: new THREE.Vector3() } },
     vertexShader: 'varying vec2 w;void main(){w=position.xz;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
-    fragmentShader: `precision highp float;varying vec2 w;uniform float t;uniform vec4 h[2];uniform vec2 r;uniform vec4 k[${RINGS}];uniform vec4 a[${SHADES}];uniform vec3 b;uniform sampler2D fl,fm,gl,gm;uniform float fo,dp,ya,fk;
-      vec4 bx,bw;void cub(vec2 u){vec2 x=u*768.-.5,f=fract(x);x-=f;vec2 i=1.-f,a=i*i*i/6.,b=(4.-6.*f*f+3.*f*f*f)/6.,d=f*f*f/6.,g=a+b,h=1.-g;bx=vec4((x-.5+b/g)/768.,(x+1.5+d/h)/768.);bw=vec4(g,h);}
-      float cu(sampler2D m){return bw.y*(bw.x*texture2D(m,bx.xy).r+bw.z*texture2D(m,bx.zy).r)+bw.w*(bw.x*texture2D(m,bx.xw).r+bw.z*texture2D(m,bx.zw).r);}
+    fragmentShader: `precision highp float;varying vec2 w;uniform float t;uniform vec4 h[2];uniform vec2 r;uniform vec4 k[${RINGS}];uniform vec4 a[${SHADES}];uniform vec3 b;
       float arm(vec4 a,float s){if(s<1.)return 1.;vec2 q=gl_FragCoord.xy-a.xy,d=a.zw*s*5.;float u=clamp(dot(q,d)/dot(d,d),0.,1.);return smoothstep(.3,.62,length(q-d*u)/(s*mix(1.,1.45,u)));}
       void main(){
         float d=length(w),px=length(fwidth(w))*.7+.0005,ink=0.,lift=0.;vec2 bend=vec2(0.);
@@ -89,21 +79,12 @@ const water = (() => {
           float R2=R*.6*smoothstep(.12,.5,g),W2=(.006+.008*s)*(1.-u*1.15)*(.35-.9*v),p2=l-R2*(1.+.09*sin(n*2.-e)+.06*sin(n*5.+e));ink=max(ink,smoothstep(px,-px,abs(p2)-W2)*step(.12,g));
           float q=exp(-p*p*260.)*(1.-u)*s;lift+=q*step(p,0.)*.5+q*.25;bend+=o/(l+.001)*q;}
         float N=.5+.5*sin(w.x*1.3+sin(w.y*1.1+t*.07)*1.6+t*.05+bend.x*3.)*sin(w.y*1.5-t*.04+bend.y*3.);
-        vec3 E=normalize(cameraPosition-vec3(w.x,${WATER},w.y)),c=mix(vec3(.17,.375,.405),vec3(.22,.455,.475),N);c=mix(c,vec3(.13,.32,.37),smoothstep(1.,4.,d)*.55);
+        vec3 E=normalize(cameraPosition-vec3(w.x,.72,w.y)),c=mix(vec3(.17,.375,.405),vec3(.22,.455,.475),N);c=mix(c,vec3(.13,.32,.37),smoothstep(1.,4.,d)*.55);
         float F=pow(1.-E.y,4.);c=mix(c,vec3(.52,.72,.74),F*.55);c+=lift*vec3(.10,.15,.15);
         float sh=0.;for(int i=0;i<${SHADES};i++){if(a[i].w<.01)continue;vec2 o=w-a[i].xy-bend*.05;sh=max(sh,a[i].w*smoothstep(1.,.35,length(o)/a[i].z));}
         vec2 z=w-b.xy;float cs=cos(b.z),sn=sin(b.z);z=vec2(cs*z.x-sn*z.y,sn*z.x+cs*z.y);float bs=length((z-vec2(.03,.05))/vec2(.62,.31));sh=max(sh,.55*smoothstep(1.05,.6,bs));c*=1.-sh*.5;
         z=(z+vec2(.035,0.))/vec2(.51,.285);float an=atan(z.y,z.x),bl=length(z)-1.03-.03*sin(an*3.+t*.5),bw=.028+.022*sin(an*2.-t*.35)+.012*sin(an*5.+t*.3);ink=max(ink,smoothstep(px*3.,-px*3.,abs(bl)-bw)*.92);
-        vec2 wx=dFdx(w),wy=dFdy(w);float pw=max(1e-5,length(vec2(length(wx),length(wy)))*.7),wa=atan(w.y,w.x),out_=(fo>.5?5.:3.3)+.13*sin(wa*3.+t*.2)+.08*sin(wa*5.-t*.15)-d; // ระยะจากขอบ เป็นพิกเซล
-        vec2 on=w/max(d,.001);float sd=clamp(out_/max(1e-5,length(vec2(dot(on,wx),dot(on,wy)))),-200.,200.);
-        vec3 T=-normalize(cameraPosition-vec3(w.x,${WATER},w.y));T.xz=vec2(T.x*cos(ya)-T.z*sin(ya),T.x*sin(ya)+T.z*cos(ya));vec2 fu=.5+.5*normalize(T.xz+vec2(1e-5))*acos(clamp(-T.y,-1.,1.))/1.92;cub(fu);
-        float fp=mix(cu(fl),cu(fm),fk),deep=1.;
-        float fd=clamp((fp-.5)/max(length(vec2(dFdx(fp),dFdy(fp))),.003/dp),-200.,200.);
-        if(fo>.5){float pd=(1.-length(z*vec2(.51,.285)/vec2(.7,.46)))*.55/pw;deep=max(smoothstep(.45,1.,mix(texture2D(gl,fu).r,texture2D(gm,fu).r,fk)),smoothstep(0.,60.*dp,pd));
-          pd=clamp(pd,-200.,200.);float K=16.*dp,hh=max(K-abs(fd-pd),0.)/K;fd=max(fd,pd)+(max(fd,pd)>-K?hh*hh*K*.25:0.);sd=min(sd,fd);}
-        float wob=.5+.5*sin(w.x*5.+t*.8+sin(w.y*4.))*sin(w.y*6.-t*.6),LW=dp*(fo>.5?1.15+.35*wob:1.5+1.3*wob),body=smoothstep(-.9,.9,sd);
-        c=mix(c,vec3(.62,.86,.86),fo>.5?.3*(1.-deep)+.22*exp(-max(sd,0.)/(6.*dp)):.4*exp(-max(sd,0.)/(13.*dp)));ink=max(ink,smoothstep(1.,-1.,abs(sd-LW)-LW));
-        c=mix(c,vec3(.97,1.,.99),ink);gl_FragColor=vec4(c,max(.84+F*.1+sh*.08,ink)*body*min(arm(h[0],r.x),arm(h[1],r.y)));}` }));
+        c=mix(c,vec3(.97,1.,.99),ink);gl_FragColor=vec4(c,max(.84+F*.1+sh*.08,ink)*smoothstep(7.,4.2,d)*min(arm(h[0],r.x),arm(h[1],r.y)));}` }));
   m.position.y = WATER; m.frustumCulled = false; scene.add(m); return m;
 })();
 const rings = water.material.uniforms.k.value, shades = water.material.uniforms.a.value; function ripple(p, s = 1) { rings.reduce((a, q) => q.w <= 0 ? q : a.w <= 0 || a.z > q.z ? a : q).set(p.x, p.z, 0, Math.min(1.2, s)); }
@@ -178,37 +159,26 @@ const gloves = SKIN.map(c => { // มือช้อนปลา ใสตรง
 });
 const drops = Array.from({ length: 260 }, () => ({ p: V(0, -9, 0), v: V(), l: 0 })), dropGeo = new THREE.BufferGeometry(); dropGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(780), 3)); const dropPts = new THREE.Points(dropGeo, new THREE.PointsMaterial({ size: .03, map: paint(32, 32, g => { const r = g.createRadialGradient(13, 12, 1, 16, 16, 15); r.addColorStop(0, '#ffffffff'); r.addColorStop(.55, '#d8f7fbdd'); r.addColorStop(.85, '#9fe3ee99'); r.addColorStop(1, '#9fe3ee00'); g.fillStyle = r; g.fillRect(0, 0, 32, 32); }), transparent: true, depthWrite: false })); dropPts.frustumCulled = false; scene.add(dropPts); let dropI = 0;
 function splash(p, n = 12, up = 1.3) { if (n > 4) ripple(p, Math.min(1.2, .3 + n / 18)); for (let i = 0; i < n; i++) { const d = drops[dropI++ % drops.length], a = Math.random() * 6.28, s = Math.random() * .6; d.p.copy(p); d.v.set(Math.cos(a) * s, up * (.5 + Math.random() * .7), Math.sin(a) * s); d.l = .8; } }
-function size() { gl.setSize(innerWidth, innerHeight, false); cam.aspect = innerWidth / innerHeight; const v = $('v'), a = v.videoWidth, b = v.videoHeight; cam.fov = a ? 2 / D * Math.atan(innerHeight / Math.max(innerWidth / a, innerHeight / b) / Math.max(a, b) * Math.tan(34 * D)) : 62; cam.updateProjectionMatrix(); } $('v').addEventListener('resize', () => size()); addEventListener('resize', size); size();
+function size() { gl.setSize(innerWidth, innerHeight, false); cam.aspect = innerWidth / innerHeight; cam.updateProjectionMatrix(); } addEventListener('resize', size); size();
 
 /* ---------- เสียง กล้อง เซนเซอร์ ---------- */
 let ac = null; function beep(a, b, s = .15, type = 'sine', v = .12) { if (!ac) return; const o = ac.createOscillator(), g = ac.createGain(), t = ac.currentTime; o.type = type; o.frequency.setValueAtTime(a, t); o.frequency.exponentialRampToValueAtTime(Math.max(30, b), t + s); g.gain.setValueAtTime(v, t); g.gain.exponentialRampToValueAtTime(.001, t + s); o.connect(g).connect(ac.destination); o.start(t); o.stop(t + s); }
-/* ก้มตัว: รวมแรงแนวดิ่งของเครื่องเป็นระยะที่ลดลงจากท่ายืน เครื่องนิ่งเมื่อไรความเร็วกลับเป็นศูนย์ ยืนตรงเมื่อไรระยะกลับเป็นศูนย์ */
-const upD = new THREE.Vector3(0, 1, 0); let upOk = false, vy = 0, gBase = 9.81, calm = 0, bend = 0, bendSlow = 0, bent = false, eyeY = 1.5, beg = 0, lowAt = -9, bendAt = -9;
-function squat(a, dt) {
-  if (!upOk) return; const up = Math.abs(a.dot(upD)) - gBase; bendAt = now(); if (Math.abs(up) < .3) { gBase += up * (1 - Math.exp(-dt / 4)); calm += dt; } else calm = 0;
-  vy = (vy + up * dt) * Math.exp(-dt / 1.6); if (calm > .16) vy *= Math.exp(-dt / .06); bend = clamp(bend - vy * dt, 0, .8); if (upD.z < .2) bend *= Math.exp(-dt / .8); // เงยมองตรงแปลว่าไม่ได้ก้มแล้ว
-  bendSlow += (bend - bendSlow) * (1 - Math.exp(-dt / .35)); bent = bend > (bent ? LOW * .6 : LOW);
-}
-const stoop = () => bent || now() - bendAt > 1; // เครื่องที่ไม่มีเซนเซอร์ไม่ต้องก้ม
-function lowOk(add) { // ต้องก้มถึงจะช้อนได้ ถ้าเซนเซอร์จับไม่ได้จริงๆ จ่อค้างไว้ก็ยังช้อนติด
-  if (stoop()) { beg = 0; return true; } if ((beg += add) >= 1.2) { beg = 0; return true; } if (now() - lowAt > 1.6) { lowAt = now(); say('ก้มอีกนิดเดียว', 1.2); } return false;
-}
 let sensor = false, off = 0, seat = 0, count = 1, dragYaw = 0, dragPitch = -.58; const raw = new THREE.Quaternion(), Q0 = new THREE.Quaternion(), Q1 = new THREE.Quaternion(-Math.SQRT1_2, 0, 0, Math.SQRT1_2), e3 = new THREE.Euler(), UP = V(0, 1, 0), Z = V(0, 0, 1);
-addEventListener('deviceorientation', e => { if (e.alpha === null || e.beta === null) return; const o = (screen.orientation && screen.orientation.angle) || window.orientation || 0; raw.setFromEuler(e3.set(e.beta * D, e.alpha * D, -e.gamma * D, 'YXZ')).multiply(Q1).multiply(Q0.setFromAxisAngle(Z, -o * D)); const b = e.beta * D, g = (e.gamma || 0) * D; upD.set(-Math.cos(b) * Math.sin(g), Math.sin(b), Math.cos(b) * Math.cos(g)); upOk = true; if (!sensor) { sensor = true; face(); } });
+addEventListener('deviceorientation', e => { if (e.alpha === null || e.beta === null) return; const o = (screen.orientation && screen.orientation.angle) || window.orientation || 0; raw.setFromEuler(e3.set(e.beta * D, e.alpha * D, -e.gamma * D, 'YXZ')).multiply(Q1).multiply(Q0.setFromAxisAngle(Z, -o * D)); if (!sensor) { sensor = true; face(); } });
 function face() { const f = V(0, 0, -1).applyQuaternion(raw); if (Math.hypot(f.x, f.z) > .2) off = -Math.atan2(-f.x, -f.z); dragYaw = 0; } // ทิศที่หันอยู่คือกลางวง
 const pos = V(0, 0, 2), goal = V(0, 0, 2), fwd = V(), gv = V(), av = V(); let gOk = false, osc = 0, low = false, stepAt = -9, row = 0, steps = 0, hintAt = -9;
 function ahead() { const a = V(0, 0, -1).applyQuaternion(cam.quaternion), b = V(0, 1, 0).applyQuaternion(cam.quaternion); return fwd.set(a.x + b.x, 0, a.z + b.z).normalize(); } // ก้มจอแค่ไหนก็ยังรู้ทิศหน้า
 function move(d) { goal.addScaledVector(ahead(), d); const r = Math.hypot(goal.x, goal.z) || 1, k = clamp(r, .8, POOL) / r; goal.x *= k; goal.z *= k; }
 addEventListener('devicemotion', e => { // จังหวะก้าว = แรงขึ้นลงตามแนวโน้มถ่วง ต้องเจอสองก้าวติดกันก่อนถึงเดิน กันมือสั่น
-  const a = e.accelerationIncludingGravity; if (!a || a.x === null) return; const dt = clamp((e.interval > 1 ? e.interval / 1000 : e.interval) || .016, .005, .1); av.set(a.x, a.y, a.z); if (!gOk) { gv.copy(av); gOk = true; } gv.lerp(av, 1 - Math.exp(-dt / .7)); const l = gv.length() || 1; osc += (av.dot(gv) / l - l - osc) * (1 - Math.exp(-dt / .05)); squat(av, dt);
-  const t = now(); if (osc < -.35) low = true; if (Math.abs(bend - bendSlow) > .09) low = false; if (osc > .55 && low && t - stepAt > .28) { low = false; row = t - stepAt < 1.1 ? row + 1 : 1; stepAt = t; if (row > 1) { vy *= .3; bend *= .55; } if (S && S.ph === 'play' && row > 1) { steps++; move(row === 2 ? STEP * 2 : STEP); } }
+  const a = e.accelerationIncludingGravity; if (!a || a.x === null) return; const dt = clamp((e.interval > 1 ? e.interval / 1000 : e.interval) || .016, .005, .1); av.set(a.x, a.y, a.z); if (!gOk) { gv.copy(av); gOk = true; } gv.lerp(av, 1 - Math.exp(-dt / .7)); const l = gv.length() || 1; osc += (av.dot(gv) / l - l - osc) * (1 - Math.exp(-dt / .05));
+  const t = now(); if (osc < -.35) low = true; if (osc > .55 && low && t - stepAt > .28) { low = false; row = t - stepAt < 1.1 ? row + 1 : 1; stepAt = t; if (S && S.ph === 'play' && row > 1) { steps++; move(row === 2 ? STEP * 2 : STEP); } }
 });
 const angle = s => s / count * Math.PI * 2, at = (s, r, y) => V(Math.sin(angle(s)) * r, y, Math.cos(angle(s)) * r);
 const feed = () => $('v').srcObject ? $('v') : null;
 function open() { // ขอสิทธิ์ทั้งหมดจากการกดครั้งเดียว
   try { ac = ac || new (window.AudioContext || window.webkitAudioContext)(); ac.resume(); } catch (e) {}
   const O = window.DeviceOrientationEvent; const Q = window.DeviceMotionEvent; for (const k of [O, Q]) if (k && k.requestPermission && !(sensor && gOk)) k.requestPermission().catch(() => {});
-  palms.load(); floor.load(); if (!$('v').srcObject && navigator.mediaDevices) navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment', width: { ideal: 1280 } }, audio: false }).then(s => { $('v').srcObject = s; $('v').play().catch(() => {}); }).catch(() => say('เปิดกล้องไม่ได้ เล่นแบบไม่มีภาพห้องไปก่อน', 4));
+  palms.load(); if (!$('v').srcObject && navigator.mediaDevices) navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment', width: { ideal: 1280 } }, audio: false }).then(s => { $('v').srcObject = s; $('v').play().catch(() => {}); }).catch(() => say('เปิดกล้องไม่ได้ เล่นแบบไม่มีภาพห้องไปก่อน', 4));
 }
 /* ---------- กติกา: เจ้าของห้องเป็นกรรมการ เครื่องอื่นส่งคำขอ ---------- */
 // S.f = [เจ้าของ, เลขทางว่าย, ชนิด, เวลาเริ่ม, (ถ้าเคยโดนน้ำผลัก) เยื้อง x z, ความเร็ว x z, เวลาที่โดน] เจ้าของ -1 ว่าง, 0-3 อยู่ในมือ, 10-13 ลงเรือแล้ว
@@ -221,8 +191,8 @@ const newFish = t => { // เลือกจุดเกิดที่ห่า
 const home0 = s => { const a = rnd(s, 3) * 6.283, r = Math.sqrt(.5 + rnd(s, 4) * 2.9); return [Math.cos(a) * r, Math.sin(a) * r]; };
 const DRAG = 1.7;
 function shove(p, a) { // น้ำจากการกวาดมือพัดปลาที่ว่ายอิสระอยู่ใกล้ๆ
-  const t = now(); if (!Array.isArray(a) || a.length < 4 || a.length > 2 + FISH * 2 || !a.every(real) || t - (p.shoved || -9) < .08) return; p.shoved = t; const sp = Math.hypot(a[0], a[1]); if (sp < .5) return; const k = Math.min(sp, 3) / sp;
-  for (let q = 2; q + 1 < a.length; q += 2) { const i = a[q], f = S.f[i], d = clamp(a[q + 1], 0, .42); if (!f || f[0] !== -1) continue; swim(f, t, tmpA); const x = tmpA.x, z = tmpA.z; const g = (1 - d / .75) * .62 * k, old = f.length > 8 ? Math.exp(-DRAG * (t - f[8])) : 0; let vx = (f[6] || 0) * old + a[0] * g, vz = (f[7] || 0) * old + a[1] * g; const v = Math.hypot(vx, vz), c = v > 2.1 ? 2.1 / v : 1; swim(f.slice(0, 4), t, tmpB); S.f[i] = [...f.slice(0, 4), x - tmpB.x, z - tmpB.z, vx * c, vz * c, t].map(q => +q.toFixed(3)); }
+  const t = now(); if (!Array.isArray(a) || a.length !== 4 || !a.every(real) || t - (p.shoved || -9) < .08) return; p.shoved = t; const sp = Math.hypot(a[2], a[3]); if (sp < .5) return; const k = Math.min(sp, 3) / sp;
+  S.f.forEach((f, i) => { if (f[0] !== -1) return; swim(f, t, tmpA); const x = tmpA.x, z = tmpA.z, u = ((a[0] - x) * a[2] + (a[1] - z) * a[3]) / sp, b = clamp(u, 0, .7), d = Math.hypot(x - a[0] + a[2] / sp * b, z - a[1] + a[3] / sp * b); if (d > .42 || u < -.15) return; const g = (1 - d / .75) * .62 * k, old = f.length > 8 ? Math.exp(-DRAG * (t - f[8])) : 0; let vx = (f[6] || 0) * old + a[2] * g, vz = (f[7] || 0) * old + a[3] * g; const v = Math.hypot(vx, vz), c = v > 2.1 ? 2.1 / v : 1; swim(f.slice(0, 4), t, tmpB); S.f[i] = [...f.slice(0, 4), x - tmpB.x, z - tmpB.z, vx * c, vz * c, t].map(q => +q.toFixed(3)); });
 }
 function swim(f, t, out) { // ลอยช้าๆ อยู่แถวจุดของตัวเอง ทุกเครื่องคิดจากเลขเดียวกันจึงเห็นตรงกัน
   const [, s, k] = f, [x, z] = home0(s), m = k === 1 ? .3 : k === 2 ? .08 : .16, w = (k === 1 ? .5 : .28) * (.8 + rnd(s, 1) * .4), p = rnd(s, 5) * 6.28, u = ((t + rnd(s, 6) * 20) % (45 + rnd(s, 7) * 40)) / .9;
@@ -230,7 +200,7 @@ function swim(f, t, out) { // ลอยช้าๆ อยู่แถวจุ�
   return out.set(px, WATER - .008 + (u < 1 && k !== 2 ? Math.sin(u * Math.PI) * .16 : 0) + Math.sin(t * 1.3 + s) * .006, pz);
 }
 const tmpA = V(), tmpB = V(), fresh = () => ({ ph: 'lobby', go: 0, end: 0, f: [], s: [], tot: [], gain: [], h: [], names: [], round: 0, seq: 0 });
-function begin() { const t = now(), n = players.length; if (S.tot.length !== n) S.tot = players.map(() => 0); S.names = players.map(p => p.bot ? 'บอต' : 'P'); S.ph = 'scan'; S.go = t + SCAN; S.end = S.go + ROUND; floor.start(); S.s = players.map(() => 0); S.gain = []; S.round++; S.f = []; while (S.f.length < FISH) S.f.push(newFish(t)); players.forEach(p => { p.brain = null; }); }
+function begin() { const t = now(), n = players.length; if (S.tot.length !== n) S.tot = players.map(() => 0); S.names = players.map(p => p.bot ? 'บอต' : 'P'); S.ph = 'count'; S.go = t + 3.6; S.end = S.go + ROUND; S.s = players.map(() => 0); S.gain = []; S.round++; S.f = []; while (S.f.length < FISH) S.f.push(newFish(t)); players.forEach(p => { p.brain = null; }); }
 function act(p, type, i) {
   if (type === 'push') { if (S.ph === 'play' && players.includes(p)) shove(p, i); return; }
   const s = players.indexOf(p), f = S.f[i]; if (S.ph !== 'play' || !f || s < 0) return;
@@ -240,12 +210,11 @@ function act(p, type, i) {
 }
 function referee(t) {
   players.forEach((p, i) => { S.h[i] = p.hand || 0; }); S.names = players.map(p => p.bot ? 'บอต' : 'P');
-  if (S.ph === 'scan' && (t >= S.go || players.every(p => p.bot || p.gone || (p === me ? floor.done : p.done)))) { S.ph = 'count'; S.go = t + 3.6; S.end = S.go + ROUND; }
   if (S.ph === 'count' && t >= S.go) S.ph = 'play';
   if (S.ph !== 'play') return; S.f.forEach((f, i) => { if (f[0] >= 10 && t > f[3]) S.f[i] = newFish(t); else if (f[0] >= 0 && f[0] < 10 && players[f[0]] && players[f[0]].gone) f[0] = -1; });
   players.forEach((p, s) => { // บอตช้อนช้ากว่าคน และพลาดบ้าง
     if (!p.bot) return; const b = p.brain || (p.brain = { next: t + 1 + Math.random() * 2, i: -1 });
-    if (b.i < 0) { p.hand = null; if (t < b.next) return; let best = 9, q = V(); S.f.forEach((f, i) => { if (f[0] !== -1 || f[2] === 2 && Math.random() < .8) return; const d = swim(f, t, q).distanceTo(at(s, BOAT, WATER)); if (d < best) { best = d; b.i = i; } }); if (b.i < 0) return; b.from = fishes[b.i].m ? fishes[b.i].p.clone() : swim(S.f[b.i], t, V()); act(p, 'grab', b.i); b.t = t; b.miss = Math.random() < .2; }
+    if (b.i < 0) { p.hand = null; if (t < b.next) return; let best = 9, q = V(); S.f.forEach((f, i) => { if (f[0] !== -1 || f[2] === 2 && Math.random() < .8) return; const d = swim(f, t, q).distanceTo(at(s, BOAT, WATER)); if (d < best) { best = d; b.i = i; } }); if (b.i < 0) return; b.from = swim(S.f[b.i], t, V()); act(p, 'grab', b.i); b.t = t; b.miss = Math.random() < .2; }
     const u = clamp((t - b.t) / 1.7, 0, 1), h = b.from.clone().lerp(boatAt(t, V()).add(V(0, .3, 0)), u); h.y += Math.sin(u * Math.PI) * .3; p.hand = h.toArray().map(v => +v.toFixed(2)); if (u === 1 || (b.miss && u > .6)) { act(p, b.miss ? 'drop' : 'boat', b.i); b.i = -1; b.next = t + 1.6 + Math.random() * 2.6; }
   });
   if (t >= S.end) { S.ph = 'end'; S.gain = S.s.map(v => [3, 2, 1, 0][S.s.filter(o => o > v).length]); S.tot = S.tot.map((v, i) => v + S.gain[i]); }
@@ -256,7 +225,7 @@ function send(type, i) { if (role === 'guest') { acts = [...acts, [++actN, type,
 let peer = null, host = null, code = '', lib = null, tries = 0;
 const load = () => lib || (lib = new Promise((ok, no) => { const s = document.createElement('script'); s.src = 'https://cdnjs.cloudflare.com/ajax/libs/peerjs/1.5.4/peerjs.min.js'; s.onload = ok; s.onerror = () => { lib = null; s.remove(); no(); }; document.head.append(s); }));
 const arr = (v, n) => Array.isArray(v) ? v.slice(0, n) : [], real = v => typeof v === 'number' && isFinite(v), vec = v => Array.isArray(v) && v.length === 3 && v.every(real) ? v.map(x => clamp(x, -5, 5)) : null;
-function push() { if (role === 'guest') { if (host && host.open) try { host.send({ h: hand, a: acts, d: floor.done ? 1 : 0 }); } catch (e) {} } else if (role === 'host') players.forEach((p, i) => { if (p.c && p.c.open) try { p.c.send({ ...S, t: now(), you: i, n: players.length }); } catch (e) {} }); }
+function push() { if (role === 'guest') { if (host && host.open) try { host.send({ h: hand, a: acts }); } catch (e) {} } else if (role === 'host') players.forEach((p, i) => { if (p.c && p.c.open) try { p.c.send({ ...S, t: now(), you: i, n: players.length }); } catch (e) {} }); }
 setInterval(() => { if (role !== 'guest' && S) { step(); } push(); }, 70);
 function step() { const t = now(); for (const p of [...players]) if (p.c && t - p.seen > 7) lose(p); referee(t); }
 function lose(p) { p.gone = true; p.hand = null; if (['lobby', 'end'].includes(S.ph)) { const i = players.indexOf(p); if (i >= 0) { players.splice(i, 1); S.tot.splice(i, 1); S.s.splice(i, 1); S.gain.splice(i, 1); } } view(); }
@@ -266,7 +235,7 @@ async function make() {
   p.on('open', () => { if (peer !== p) return; role = 'host'; S = fresh(); me = { seen: 1e9 }; players = [me]; view(); });
   p.on('connection', c => c.on('open', () => {
     if (peer !== p) return c.close(); if (players.length > 3 || !['lobby', 'end'].includes(S.ph)) { c.send({ full: true }); return setTimeout(() => c.close(), 500); }
-    const q = { c, seen: now(), n: 0, hand: null }; players.push(q); if (S.ph === 'end') { S.tot.push(0); S.s.push(0); S.gain.push(0); } view(); c.on('data', d => { q.seen = now(); if (!d || typeof d !== 'object') return; q.hand = vec(d.h); q.done = d.d === 1; for (const a of arr(d.a, 10)) if (Array.isArray(a) && real(a[0]) && a[0] > q.n) { q.n = a[0]; act(q, a[1], a[2]); } }); c.on('close', () => lose(q));
+    const q = { c, seen: now(), n: 0, hand: null }; players.push(q); if (S.ph === 'end') { S.tot.push(0); S.s.push(0); S.gain.push(0); } view(); c.on('data', d => { q.seen = now(); if (!d || typeof d !== 'object') return; q.hand = vec(d.h); for (const a of arr(d.a, 10)) if (Array.isArray(a) && real(a[0]) && a[0] > q.n) { q.n = a[0]; act(q, a[1], a[2]); } }); c.on('close', () => lose(q));
   }));
   p.on('error', e => { if (peer !== p) return; if (e.type === 'unavailable-id' && tries++ < 5) { p.destroy(); make(); } else if (role !== 'host') home('สร้างห้องไม่ได้ ลองใหม่อีกครั้ง'); }); p.on('disconnected', () => { if (peer === p && !p.destroyed) setTimeout(() => { try { p.reconnect(); } catch (e) {} }, 1000); });
 }
@@ -284,7 +253,7 @@ function solo() { open(); role = 'solo'; S = fresh(); me = { seen: 1e9 }; player
 const label = i => i === seat ? 'นาย' : S.names[i] === 'บอต' ? 'บอต ' + i : 'P' + (i + 1);
 function say(t, s = 1.6) { $('say').textContent = t; $('say').hidden = false; sayT = s; }
 function view() {
-  const ph = S ? S.ph : '', n = S ? (role === 'guest' ? S.n : players.length) : 1; count = Math.max(2, n); if (role !== 'guest') seat = 0; const play = ph === 'scan' || ph === 'count' || ph === 'play'; $('scan').hidden = ph !== 'scan' || !floor.ROOM; $('panel').hidden = play; $('hud').hidden = !play; $('home').hidden = !!S; $('lob').hidden = !S; $('code').hidden = !(S && role === 'host'); if (play) return;
+  const ph = S ? S.ph : '', n = S ? (role === 'guest' ? S.n : players.length) : 1; count = Math.max(2, n); if (role !== 'guest') seat = 0; const play = ph === 'count' || ph === 'play'; $('panel').hidden = play; $('hud').hidden = !play; $('home').hidden = !!S; $('lob').hidden = !S; $('code').hidden = !(S && role === 'host'); if (play) return;
   if (!S) { [$('ttl').textContent, $('txt').textContent] = HOME; $('list').innerHTML = LEGEND; return; }
   $('code').textContent = code; const lead2 = role !== 'guest'; $('go').hidden = !lead2; $('go').disabled = role === 'host' && n < 2;
   if (ph === 'lobby') { $('ttl').textContent = `ในห้องมี ${n} จาก 4 คน`; $('txt').textContent = role === 'host' ? 'ให้เพื่อนเปิดลิงก์นี้แล้วใส่เลขห้อง ยืนล้อมวงหันหน้าเข้าหากัน ครบแล้วกดเริ่ม' : 'ยืนล้อมวงหันหน้าเข้าหากัน แล้วรอเจ้าของห้องกดเริ่ม'; $('go').textContent = n < 2 ? 'รอเพื่อน' : 'เริ่มเล่น'; $('list').innerHTML = LEGEND; return; }
@@ -306,7 +275,7 @@ function grab(k, who) { held = k; by = who; heldAt = asked = now(); send('grab',
 function land() { const w = WORTH[S.f[held] ? S.f[held][2] : 0]; send('boat', held); say(w > 0 ? `ได้ปลา +${w}` : 'ปลาปักเป้า! −1', 1.2); w > 0 ? beep(520, 1200, .2, 'triangle', .16) : beep(240, 90, .3, 'sawtooth', .1); held = -1; hand = null; rest = now() + .35; }
 function slip(t) { send('drop', held); held = -1; hand = null; rest = now() + .6; beep(500, 170, .2, 'triangle', .08); if (t) say(t, 1.3); }
 $('c').addEventListener('pointerdown', e => {
-  if (finger) return; finger = { id: e.pointerId, x: e.clientX, y: e.clientY }; try { $('c').setPointerCapture(e.pointerId); } catch (x) {} if (!S || S.ph !== 'play' || held >= 0) return; const k = nearest(finger, 46, .17); if (k >= 0 && lowOk(1)) grab(k, 'finger');
+  if (finger) return; finger = { id: e.pointerId, x: e.clientX, y: e.clientY }; try { $('c').setPointerCapture(e.pointerId); } catch (x) {} if (!S || S.ph !== 'play' || held >= 0) return; const k = nearest(finger, 46, .17); if (k >= 0) grab(k, 'finger');
 });
 $('c').addEventListener('pointermove', e => { if (!finger || finger.id !== e.pointerId) return; if (held < 0 && !sensor) { dragYaw += (e.clientX - finger.x) * .004; dragPitch = clamp(dragPitch + (e.clientY - finger.y) * .004, -1.3, .6); } finger.x = e.clientX; finger.y = e.clientY; });
 function release(e) { if (!finger || (e && finger.id !== e.pointerId)) return; if (held >= 0 && by === 'finger') overBoat() ? land() : slip(); finger = null; }
@@ -318,7 +287,7 @@ function drip(p) { const d = drops[dropI++ % drops.length]; d.p.set(p.x + (Math.
 function dunk(dt, n, ph) { // มือจุ่มน้ำ: เอื้อมไปเหนือน้ำปลายนิ้วแตะผิว ใกล้ปลาจมทั้งมือ ยกขึ้นแล้วน้ำหยด
   if (!palm || (ph !== 'play' && ph !== 'count')) { dip = 0; wetT = Math.max(0, wetT - dt); return; }
   dipR.set(palm.x / innerWidth * 2 - 1, 1 - palm.y / innerHeight * 2, .5).unproject(cam).sub(cam.position).normalize(); const k = dipR.y < -.05 ? (WATER - cam.position.y) / dipR.y : 99, on = k < REACH; if (on) dipP.copy(cam.position).addScaledVector(dipR, k);
-  let want = on && stoop() && Math.hypot(dipP.x - boat.position.x, dipP.z - boat.position.z) > .54 ? .42 : 0; if (held >= 0) want = by === 'hand' && n - heldAt < .24 ? 1 : 0; else if (want && fishes.some(o => o.m && o.o === -1 && Math.hypot(o.p.x - dipP.x, o.p.z - dipP.z) < .26)) want = 1;
+  let want = on && Math.hypot(dipP.x - boat.position.x, dipP.z - boat.position.z) > .54 ? .42 : 0; if (held >= 0) want = by === 'hand' && n - heldAt < .24 ? 1 : 0; else if (want && fishes.some(o => o.m && o.o === -1 && Math.hypot(o.p.x - dipP.x, o.p.z - dipP.z) < .26)) want = 1;
   const was = dip; dip += (want - dip) * (1 - Math.exp(-dt * (want > dip ? 10 : 5.5)));
   if (was < .15 && dip >= .15) { splash(dipP, 12, .9); beep(420, 130, .16, 'sine', .1); dipL.copy(dipP); } if (was < .7 && dip >= .7 && held < 0) { splash(dipP, 9, .8); beep(300, 110, .14, 'sine', .07); } if (was >= .15 && dip < .15) beep(260, 620, .14, 'sine', .06);
   if (dip > .15) { wetT = 1.8; if (dipP.distanceTo(dipL) > .16 && n - ringAt > .22) { ringAt = n; ripple(dipP, .2 + dip * .3); splash(dipP, 3, .5); dipL.copy(dipP); } } else if (wetT > 0) { wetT -= dt; if (Math.random() < dt * 18 * wetT) drip(tmpA.copy(cam.position).addScaledVector(dipR, .92)); }
@@ -329,7 +298,7 @@ function whoosh(v = .16) { // เสียงน้ำซัด
 function sweep(dt, n, ph) { // กวาดเร็วในน้ำ = ผลักปลา เอื้อมช้า = ช้อน ใช้มือจริงหรือนิ้วปัดบนจอก็ได้
   sw.turn += (cam.quaternion.angleTo(sw.c) / Math.max(dt, .004) - sw.turn) * (1 - Math.exp(-dt / .1)); sw.c.copy(cam.quaternion);
   const hit = (x, y, o) => { sw.r.set(x / innerWidth * 2 - 1, 1 - y / innerHeight * 2, .5).unproject(cam).sub(cam.position).normalize(); const k = sw.r.y < -.05 ? (WATER - cam.position.y) / sw.r.y : 99; o.copy(cam.position).addScaledVector(sw.r, k); return k < REACH + .25; };
-  const fk = flick; flick = null; if (held >= 0 || ph !== 'play' || palm && !stoop()) { sw.on = false; sweepV = sweepD = 0; return; }
+  const fk = flick; flick = null; if (held >= 0 || ph !== 'play') { sw.on = false; sweepV = sweepD = 0; return; }
   if (palm) { // มือจริง: วัดจากตำแหน่งดิบสองครั้งติดกันที่ AI เจอ
     sw.on = false; if (!fk) { if (n - sw.at > .25) sweepV = 0; return; } sw.at = n; if (!hit(...fk.a, sw.p) || !hit(...fk.b, sw.q)) { sweepV = 0; return; } sw.v.copy(sw.q).sub(sw.p); sweepD = sw.v.length(); sweepV = sweepD / fk.h; sw.v.divideScalar(fk.h); if (sweepD > 1.4 || sweepD < .12) return;
   } else { // นิ้วปัดบนจอ
@@ -337,7 +306,7 @@ function sweep(dt, n, ph) { // กวาดเร็วในน้ำ = ผล�
     tmpA.copy(sw.q).sub(sw.p); sw.p.copy(sw.q); if (tmpA.length() > .6) { sw.v.set(0, 0, 0); sweepV = sweepD = 0; return; } tmpA.divideScalar(Math.max(dt, .004)); sw.v.lerp(tmpA, 1 - Math.exp(-dt / .07)); sweepV = sw.v.length(); sweepD += sweepV * dt; if (sweepV < 1.8) sweepD = 0; if (sweepD < .2) return;
   }
   if (sweepV < (palm ? 1.1 : 1.8) || sw.turn > 1.3 || n - sweepAt < .08) return; if (n - sweepAt > .5) whoosh(); sweepAt = n;  tmpB.copy(sw.q).addScaledVector(sw.v, .01); ripple(tmpB, clamp(sweepV * .3, .4, .9)); for (let i = 0; i < 7; i++) { const d = drops[dropI++ % drops.length]; d.p.copy(sw.q); d.v.set(sw.v.x * (.3 + Math.random() * .5) + (Math.random() - .5) * .5, .5 + Math.random() * .7, sw.v.z * (.3 + Math.random() * .5) + (Math.random() - .5) * .5); d.l = .8; }
-  const vx = sw.v.x, vz = sw.v.z, list = []; S.f.forEach((f, i) => { const p = fishes[i].p; if (f[0] !== -1 || !fishes[i].m) return; const u = ((tmpB.x - p.x) * vx + (tmpB.z - p.z) * vz) / sweepV, b = clamp(u, 0, .7), d = Math.hypot(p.x - tmpB.x + vx / sweepV * b, p.z - tmpB.z + vz / sweepV * b); if (d < .42 && u > -.15) list.push(i, +d.toFixed(2)); }); if (list.length) { pushes++; send('push', [+vx.toFixed(2), +vz.toFixed(2), ...list]); }
+  if (S.f.some((f, i) => f[0] === -1 && fishes[i].m && Math.hypot(fishes[i].p.x - tmpB.x + sw.v.x / sweepV * .25, fishes[i].p.z - tmpB.z + sw.v.z / sweepV * .25) < .65)) { pushes++; send('push', [tmpB.x, tmpB.z, sw.v.x, sw.v.z].map(v => +v.toFixed(2))); }
 }
 const palms = (() => {
   const LIB = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.21', MODEL = 'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task';
@@ -386,88 +355,10 @@ const palms = (() => {
     for (const o of hands) { const a = 1 - Math.exp(-dt * 24), g = Math.min(.16, now() - o.at + .06), x = o.v[0] * g, y = o.v[1] * g; for (let i = 0; i < 21; i++) { o.d[i][0] += (o.p[i][0] + x - o.d[i][0]) * a; o.d[i][1] += (o.p[i][1] + y - o.d[i][1]) * a; } } // เดาล่วงหน้านิดเดียวชดเชยเวลาที่ AI คิด
     palm = hands.length ? hands.reduce((a, o) => { for (const i of CORE) { a.x += o.d[i][0] / 5 / hands.length; a.y += o.d[i][1] / 5 / hands.length; } return a; }, { x: 0, y: 0, s: hands[0].s }) : null; draw(); if (ph !== 'play') return;
     if (held >= 0 && by === 'hand') { if (!palm) { if (now() - seen > .9) slip('มือหลุดกล้อง ปลาหนีไปแล้ว!'); } else if (overBoat()) { if ((over2 += dt) > .12) { over2 = 0; land(); } } else over2 = 0; return; }
-    if (!palm || held >= 0 || finger || now() < rest || sweepV > 1.1 || now() - sweepAt < .3) { dwell = 0; near = -1; return; } const k = nearest(palm, Math.max(38, palm.s * .55), .12); if (k >= 0 && !lowOk(dt)) { near = -1; dwell = 0; return; } if (k !== near) { near = k; dwell = 0; } else if (k >= 0 && (dwell += dt) > (S.f[k][2] === 2 ? .5 : .1)) { dwell = 0; near = -1; grab(k, 'hand'); } // ปลาปักเป้าต้องจ่อนานกว่า กันโดนโดยไม่ตั้งใจ
+    if (!palm || held >= 0 || finger || now() < rest || sweepV > 1.1 || now() - sweepAt < .3) { dwell = 0; near = -1; return; } const k = nearest(palm, Math.max(38, palm.s * .55), .12); if (k !== near) { near = k; dwell = 0; } else if (k >= 0 && (dwell += dt) > (S.f[k][2] === 2 ? .5 : .1)) { dwell = 0; near = -1; grab(k, 'hand'); } // ปลาปักเป้าต้องจ่อนานกว่า กันโดนโดยไม่ตั้งใจ
   }
-  return { load, step, over, oc, get on() { return hands.length > 0; }, get info() { return { ready: !!ai, bad, ms: Math.round(ms), n: hands.length, runs, palm }; }, tip: () => !feed() ? 'แตะปลาค้างไว้ แล้วลากไปปล่อยลงเรือกลางวง' : ai ? 'ก้มนิดๆ แล้วช้อนปลา พาไปที่เรือกลางวง' : bad ? 'จับมือไม่ได้ ใช้นิ้วแตะปลาแล้วลากไปที่เรือแทน' : 'กำลังโหลดตัวจับมือ ใช้นิ้วแตะปลาไปก่อนได้' };
+  return { load, step, over, oc, get on() { return hands.length > 0; }, get info() { return { ready: !!ai, bad, ms: Math.round(ms), n: hands.length, runs, palm }; }, tip: () => !feed() ? 'แตะปลาค้างไว้ แล้วลากไปปล่อยลงเรือกลางวง' : ai ? 'ยื่นมือไปช้อนปลา แล้วพาไปที่เรือกลางวง' : bad ? 'จับมือไม่ได้ ใช้นิ้วแตะปลาแล้วลากไปที่เรือแทน' : 'กำลังโหลดตัวจับมือ ใช้นิ้วแตะปลาไปก่อนได้' };
 })();
-/* ---------- หาพื้นห้อง: AI แยกพื้นออกจากของในภาพกล้อง (ทำในเครื่องนี้) แล้วจำเป็นแผนที่ตามทิศที่มอง หันกล้องแล้วขอบน้ำจึงติดอยู่กับที่ ---------- */
-const floor = (() => {
-  const ROOM = /[?&]room\b/.test(location.search), CDN = ['https://cdn.jsdelivr.net/npm/onnxruntime-web@1.17.3/dist/', 'https://unpkg.com/onnxruntime-web@1.17.3/dist/'], NET = 'https://huggingface.co/Xenova/segformer-b0-finetuned-ade-512-512/resolve/main/onnx/model_quantized.onnx';
-  const N = 768, NC = N / 4;
-  const brain = ORT => `let ses=null;const M=[.485,.456,.406],S=[.229,.224,.225],FL=[3,6,9,11,13,21,26,28,29,52,54,60,94,109],N=${N},C4=${NC},LIM=1.92;
-let D=null,ID=null,V=null,TS=null,TM=null;const ss=(a,b,x)=>{x=(x-a)/(b-a);x=x<0?0:x>1?1:x;return x*x*(3-2*x);};
-function init(){let n=0;const at=(i,j)=>[(i+.5)/N*2-1,(j+.5)/N*2-1];for(let j=0;j<N;j++)for(let i=0;i<N;i++){const[x,y]=at(i,j);if(x*x+y*y<1)n++;}D=new Float32Array(n*3);ID=new Uint32Array(n);V=new Float32Array(N*N);TS=new Float32Array(N*N).fill(-1);TM=new Float32Array(N*N);n=0;for(let j=0;j<N;j++)for(let i=0;i<N;i++){const[x,y]=at(i,j),r=Math.hypot(x,y);if(r>=1)continue;const a=r*LIM,s=Math.sin(a)/Math.max(r,1e-6);D[n*3]=x*s;D[n*3+1]=-Math.cos(a);D[n*3+2]=y*s;ID[n]=j*N+i;V[j*N+i]=a<.5?1:0;n++;}}
-const pool=[];const arr=n=>{const a=pool.pop();return a&&a.length===n?a:new Float32Array(n);};
-function box(s,o,w,h,r){const t=arr(w*h);for(let y=0;y<h;y++){let a=0;const q=y*w;for(let x=0;x<r;x++)a+=s[q+x];for(let x=0;x<w;x++){if(x+r<w)a+=s[q+x+r];if(x-r-1>=0)a-=s[q+x-r-1];t[q+x]=a/(Math.min(w-1,x+r)-Math.max(0,x-r)+1);}}
-const c=new Float64Array(w);for(let y=0;y<r;y++)for(let x=0;x<w;x++)c[x]+=t[y*w+x];for(let y=0;y<h;y++){const A=y+r<h?(y+r)*w:-1,B=y-r-1>=0?(y-r-1)*w:-1,k=1/(Math.min(h-1,y+r)-Math.max(0,y-r)+1),q=y*w;for(let x=0;x<w;x++){if(A>=0)c[x]+=t[A+x];if(B>=0)c[x]-=t[B+x];o[q+x]=c[x]*k;}}pool.push(t);return o;}
-// ดึงขอบที่ AI เดาหยาบๆ ให้ไปเกาะเส้นขอบสีจริงในภาพ (guided filter แบบสี)
-function snap(px,p,w,h,r,eps){const n=w*h,I=[0,1,2].map(c=>{const a=arr(n);for(let i=0;i<n;i++)a[i]=px[i*4+c]/255;return a;}),bx=a=>box(a,arr(n),w,h,r),t=arr(n),mu=(a,b)=>{for(let i=0;i<n;i++)t[i]=a[i]*b[i];return bx(t);};
-const m=I.map(bx),mp=bx(p),ip=I.map(a=>mu(a,p)),v=[mu(I[0],I[0]),mu(I[0],I[1]),mu(I[0],I[2]),mu(I[1],I[1]),mu(I[1],I[2]),mu(I[2],I[2])],A=[arr(n),arr(n),arr(n)],B=arr(n);
-for(let i=0;i<n;i++){const a=m[0][i],b=m[1][i],c=m[2][i],q=mp[i],rr=v[0][i]-a*a+eps,rg=v[1][i]-a*b,rb=v[2][i]-a*c,gg=v[3][i]-b*b+eps,gb=v[4][i]-b*c,bb=v[5][i]-c*c+eps,x=ip[0][i]-a*q,y=ip[1][i]-b*q,z=ip[2][i]-c*q,c0=gg*bb-gb*gb,c1=gb*rb-rg*bb,c2=rg*gb-gg*rb,d=1/(rr*c0+rg*c1+rb*c2),e0=(c0*x+c1*y+c2*z)*d,e1=(c1*x+(rr*bb-rb*rb)*y+(rb*rg-rr*gb)*z)*d,e2=(c2*x+(rb*rg-rr*gb)*y+(rr*gg-rg*rg)*z)*d;A[0][i]=e0;A[1][i]=e1;A[2][i]=e2;B[i]=q-e0*a-e1*b-e2*c;}
-const a=A.map(bx),b=bx(B),o=new Float32Array(n);for(let i=0;i<n;i++)o[i]=a[0][i]*I[0][i]+a[1][i]*I[1][i]+a[2][i]*I[2][i]+b[i];pool.push(...I,...m,mp,...ip,...v,...A,B,...a,b,t);return o;}
-// เหลือน้ำผืนเดียว: เก็บผืนใหญ่สุด ทิ้งเศษที่แยกออกไป และอุดรูเล็กๆ
-function whole(){const n=C4*C4,g=new Float32Array(n),L=new Int32Array(n),A=[0],F=[0],Z=[0],st=new Int32Array(n);for(let j=0;j<C4;j++)for(let i=0;i<C4;i++){let s=0;for(let y=0;y<4;y++)for(let x=0;x<4;x++)s+=V[(j*4+y)*N+i*4+x];g[j*C4+i]=s/16;}
-let best=0;for(let k=0;k<n;k++){if(L[k])continue;const f=g[k]>.5?1:0,id=A.length;let sp=0,c=0,z=0;st[sp++]=k;L[k]=id;while(sp){const q=st[--sp];c++;const x=q%C4;if(TS[((q/C4|0)*4+2)*N+x*4+2]>=0)z++;for(const e of[x>0?q-1:-1,x<C4-1?q+1:-1,q-C4,q+C4])if(e>=0&&e<n&&!L[e]&&(g[e]>.5?1:0)===f){L[e]=id;st[sp++]=e;}}A.push(c);F.push(f);Z.push(z);if(f&&(!best||z>Z[best]))best=id;}
-const K=new Uint8Array(n);for(let k=0;k<n;k++){const l=L[k];K[k]=F[l]?(l===best||Z[l]>=Math.min(260,Z[best]*.3)||A[l]>Z[l]*1.02+20?1:0):A[l]<7?2:0;}
-for(let j=0;j<C4;j++)for(let i=0;i<C4;i++){const k=j*C4+i;let on=K[k];if(!on)for(let y=-1;y<2&&!on;y++)for(let x=-1;x<2;x++){const q=(j+y)*C4+i+x;if(q>=0&&q<n&&K[q]===1){on=1;break;}}for(let y=0;y<4;y++)for(let x=0;x<4;x++){const q=(j*4+y)*N+i*4+x;TM[q]=on===2?1:on?ss(.3,.7,V[q]):0;}}
-const w=new Float32Array(n);for(let k=0;k<n;k++)w[k]=K[k]===2?1:K[k]?g[k]:0;for(let i=0;i<3;i++)box(w,w,C4,C4,2);return w;}
-function chart(d,W,H,fl,pe){const{w,h,R,f,hand,at}=d,n=ID.length,one=V.first===undefined;V.first=1;const k0=.7/(1+d.turn*3.5),k1=.95/(1+d.turn*1.2);
-for(let c=0;c<n;c++){const x=D[c*3],y=D[c*3+1],z=D[c*3+2],vz=R[2]*x+R[5]*y+R[8]*z;if(vz>-.05)continue;const sx=(R[0]*x+R[3]*y+R[6]*z)*f[0]/-vz*.5+.5,sy=.5-(R[1]*x+R[4]*y+R[7]*z)*f[1]/-vz*.5,e=Math.min(sx,1-sx,sy,1-sy),i=ID[c];if(e<-.3||e<0&&TS[i]>=0)continue;
-let X=sx*w-.5,Y=sy*h-.5;X=X<2?2:X>w-3?w-3:X;Y=Y<2?2:Y>h-3?h-3:Y;const x0=X|0,y0=Y|0,fx=X-x0,fy=Y-y0,o=y0*w+x0,v=(fl[o]*(1-fx)+fl[o+1]*fx)*(1-fy)+(fl[o+w]*(1-fx)+fl[o+w+1]*fx)*fy;
-if(e<0){V[i]=v;continue;}let k=1;if(TS[i]>=0){k=(at-TS[i]>1.2?k1:k0)*ss(0,.05,e);if(hand)k*=1-ss(.2,.5,pe[Math.min(H-1,sy*H|0)*W+Math.min(W-1,sx*W|0)]);}V[i]+=(v-V[i])*k;if(e>.03||TS[i]<0)TS[i]=at;}}
-onmessage=async e=>{const d=e.data;try{if(d.load){importScripts('${ORT}ort.wasm.min.js');ort.env.wasm.numThreads=1;ort.env.wasm.wasmPaths='${ORT}';const r=await fetch('${NET}');if(!r.ok)throw Error('net '+r.status);let buf;if(r.body&&r.body.getReader){const R=r.body.getReader(),P=[];let got=0,all=+r.headers.get('content-length')||4e6,at=0;for(;;){const{done,value}=await R.read();if(done)break;P.push(value);got+=value.length;if(performance.now()-at>250){at=performance.now();postMessage({pct:Math.min(99,Math.round(got/all*100))});}}buf=new Uint8Array(got);let o=0;for(const p of P){buf.set(p,o);o+=p.length;}}else buf=new Uint8Array(await r.arrayBuffer());postMessage({pct:100});ses=await ort.InferenceSession.create(buf,{executionProviders:['wasm']});init();return postMessage({ready:1});}
-const {px,w,h}=d,n=w*h,x=new Float32Array(n*3),t=performance.now();for(let i=0;i<n;i++)for(let c=0;c<3;c++)x[c*n+i]=(px[i*4+c]/255-M[c])/S[c];
-const r=await ses.run({pixel_values:new ort.Tensor('float32',x,[1,3,h,w])}),t1=performance.now(),o=r.logits,C=o.dims[1],H=o.dims[2],W=o.dims[3],Q=W*H,L=o.data,fl=new Float32Array(Q),pe=new Float32Array(Q);
-for(let i=0;i<Q;i++){let mx=-1e9;for(let c=0;c<C;c++){const v=L[c*Q+i];if(v>mx)mx=v;}let b=0,a=0;for(let c=0;c<C;c++){const v=L[c*Q+i]-mx;if(v>-9)b+=Math.exp(v);}for(const c of FL)a+=Math.exp(L[c*Q+i]-mx);fl[i]=ss(.15,.85,a/b);pe[i]=Math.exp(L[12*Q+i]-mx)/b;}
-let gw=w,gh=h,gp=px;if(h>500||w>500){gw=w>>1;gh=h>>1;gp=new Uint8ClampedArray(gw*gh*4);for(let y=0;y<gh;y++)for(let x=0;x<gw;x++)for(let c=0;c<3;c++){const i=(y*2*w+x*2)*4+c;gp[(y*gw+x)*4+c]=(px[i]+px[i+4]+px[i+w*4]+px[i+w*4+4]+2)>>2;}}
-const gn=gw*gh,up=new Float32Array(gn);for(let y=0;y<gh;y++){const Y=Math.min(H-1.001,Math.max(0,(y+.5)*H/gh-.5)),y0=Y|0,fy=Y-y0;for(let q=0;q<gw;q++){const X=Math.min(W-1.001,Math.max(0,(q+.5)*W/gw-.5)),x0=X|0,fx=X-x0,i=y0*W+x0;up[y*gw+q]=(fl[i]*(1-fx)+fl[i+1]*fx)*(1-fy)+(fl[i+W]*(1-fx)+fl[i+W+1]*fx)*fy;}}
-d.w=gw;d.h=gh;let g=snap(gp,up,gw,gh,Math.round(gh/50),.0005);for(let i=0;i<gn;i++)g[i]=ss(.2,.8,g[i]);g=snap(gp,g,gw,gh,Math.max(3,Math.round(gh/90)),.001);chart(d,W,H,g,pe);const wide=whole();for(let i=0;i<3;i++)box(TM,TM,N,N,1);for(let i=0;i<TM.length;i++)TM[i]=ss(.25,.75,TM[i]);for(let i=0;i<2;i++)box(TM,TM,N,N,1);
-const out=new Uint8Array(N*N),o2=new Uint8Array(C4*C4);for(let i=0;i<out.length;i++)out[i]=TM[i]*255;for(let i=0;i<o2.length;i++)o2[i]=wide[i]*255;
-postMessage({out,wide:o2,ms:performance.now()-t,post:performance.now()-t1,rate:(performance.now()-t)/n},[out.buffer,o2.buffer]);}catch(x){postMessage({err:String(x&&x.message||x).slice(0,300)});}};`;
-  const cv = document.createElement('canvas'), g = cv.getContext('2d', { willReadFrequently: true }), chart = n => { const t = new THREE.DataTexture(new Uint8Array(n * n), n, n, THREE.LuminanceFormat); t.minFilter = t.magFilter = THREE.LinearFilter; t.unpackAlignment = 1; return t; };
-  const A = [chart(N), chart(NC)], B = [chart(N), chart(NC)], wu = water.material.uniforms; wu.fl.value = A[0]; wu.fm.value = B[0]; wu.gl.value = A[1]; wu.gm.value = B[1]; let fadeAt = 0, fadeT = .3; // ค่อยๆ เลื่อนจากขอบเก่าไปขอบใหม่ ไม่กระโดด
-  let w = null, ready = false, busy = false, bad = '', next = 0, runs = 0, ms = 0, post = 0; const q = new THREE.Quaternion(), qi = new THREE.Quaternion(), M4 = new THREE.Matrix4(), M3 = new THREE.Matrix3(); let tryN = 0, small = false, rate = 0, FINE = +(/[?&]fine=(\d+)/.exec(location.search) || [])[1] || 900, base0 = 0, skip = false, t0 = 0, cov = Array(12).fill(0), full = false; const a3 = V(), b3 = V(); const tell = m => { $('ai').textContent = m; $('ai').hidden = !m; };
-  function load() {
-    if (!ROOM || w || bad) return; tell('กำลังโหลด AI หาพื้น'); try { w = new Worker(URL.createObjectURL(new Blob([brain(CDN[tryN % 2])], { type: 'text/javascript' }))); } catch (e) { return fail(String(e)); }
-    w.onerror = e => fail(e.message || 'worker'); w.onmessage = e => { const d = e.data; if (d.pct) return tell(d.pct < 100 ? `กำลังโหลด AI หาพื้น ${d.pct}%` : 'กำลังเปิด AI หาพื้น'); busy = false; if (d.err) return fail(d.err); if (d.ready) { ready = true; tell(feed() ? 'กำลังหาพื้นห้อง' : 'AI หาพื้นพร้อมแล้ว'); return; } ms = ms ? ms + (d.ms - ms) * .2 : d.ms; post = d.post; rate = rate ? rate + (d.rate - rate) * .25 : d.rate; next = performance.now() + Math.min(120, d.ms * .2) + (cv.height > 500 ? 200 : 0); merge(d); }; w.postMessage({ load: 1 });
-  }
-  function fail(m) { ready = busy = false; if (w) w.terminate(); w = null; if (++tryN < 3) { tell('โหลด AI ไม่ติด กำลังลองใหม่'); setTimeout(load, 1200); return; } bad = m || 'x'; tell('AI หาพื้นไม่ทำงาน: ' + bad.slice(0, 90)); wu.fo.value = 0; say('หาพื้นห้องไม่ได้ ใช้น้ำแบบเดิมไปก่อน', 3); }
-  function merge(d) {
-    const k = clamp((now() - fadeAt) / fadeT, 0, 1), s = k * k * (3 - 2 * k); [d.out, d.wide].forEach((o, j) => { const a = A[j].image.data, b = B[j].image.data; if (!runs) a.set(o); else if (s > .99) a.set(b); else for (let i = 0; i < a.length; i++) a[i] += (b[i] - a[i]) * s; b.set(o); A[j].needsUpdate = B[j].needsUpdate = true; }); fadeAt = now(); fadeT = clamp(ms / 1000 * 1.1, .18, .5); wu.fk.value = 0;
-    tell(''); if (rate * 115000 > 520) small = true; if (!runs++) { wu.fo.value = 1; if (S && S.ph !== 'scan') say('เจอพื้นห้องแล้ว', 2); }
-    const [h, low] = head(q); if (low) for (let i = 0; i < 12; i++) if (Math.abs(Math.atan2(Math.sin(h - i * Math.PI / 6), Math.cos(h - i * Math.PI / 6))) < 21 * D) cov[i] = 1;
-  }
-  const probe = (x, z) => { const y = cam.position.y - WATER, l = Math.hypot(x, z), a = Math.atan2(l, y) / 1.92; if (a >= 1 || l < 1e-4) return 1; const i = Math.floor((.5 + .5 * x / l * a) * N), j = Math.floor((.5 + .5 * z / l * a) * N); return B[0].image.data[j * N + i] / 255; }; // จุดบนพื้นห่างจากตัวเราเท่านี้ เป็นพื้นโล่งไหม (ทิศตามเครื่อง)
-  function at_(x, z) { x -= cam.position.x; z -= cam.position.z; const c = Math.cos(base0), s = Math.sin(base0); return probe(x * c - z * s, x * s + z * c); }
-  const spot = { da: 0, r: SEAT, ta: 0, tr: SEAT, at: -9 }; function place(dt, solo) { // วางเรือบนพื้นโล่งใกล้ทิศที่หัน เล่นกับเพื่อนขยับแค่ระยะใกล้ไกล
-    if (!runs || bad) { spot.da = 0; spot.r = SEAT; return spot; } const f = V(0, 0, -1).applyQuaternion(raw), h = Math.atan2(-f.x, -f.z);
-    if (now() - spot.at > .3) { spot.at = now(); let best = -9; for (let k = solo ? -5 : 0; k <= (solo ? 5 : 0); k++) for (let r = 1.3; r < 2.3; r += .175) { const a = h + k * .17, x = -Math.sin(a) * r, z = -Math.cos(a) * r; let n = probe(x, z) * 2; for (let j = 0; j < 8; j++) { const u = j * Math.PI / 4; n += probe(x + Math.cos(u) * .55, z + Math.sin(u) * .55) + probe(x + Math.cos(u) * 1.1, z + Math.sin(u) * 1.1) * .5; } n = n / 14 - Math.abs(k) * .025 - Math.abs(r - 1.9) * .1 + (Math.abs(k * .17 - spot.ta) < .1 && Math.abs(r - spot.tr) < .1 ? .04 : 0); if (n > best) { best = n; spot.ta = k * .17; spot.tr = r; } } }
-    const e = 1 - Math.exp(-dt * 4); spot.da += (spot.ta - spot.da) * e; spot.r += (spot.tr - spot.r) * e; return spot;
-  }
-  const dry = (x, z) => at_(x, z) < .6 || at_(x + .17, z) < .5 || at_(x - .17, z) < .5 || at_(x, z + .17) < .5 || at_(x, z - .17) < .5, TURN = [0, .3, -.3, .6, -.6, .95, -.95, 1.35, -1.35, 1.9, -1.9, 2.5, -2.5, 3.14];
-  function fit(o, p, i, dt) { // ปลาที่จุดเดิมไปทับเฟอร์นิเจอร์ เลื่อนไปอยู่บนพื้นโล่งที่ใกล้สุด
-    if (o.sa === undefined) { o.sa = o.ta = 0; o.ss = o.ts = 1; o.fa = -9; } if (!runs || bad) return; const r = Math.hypot(p.x, p.z) || 1, a = Math.atan2(p.z, p.x);
-    if (now() > o.fa) { o.fa = now() + .35 + i * .013; const hit = (u, s) => { const R = Math.max(.74, r * s); return !dry(Math.cos(a + u) * R, Math.sin(a + u) * R); }; if (!hit(o.ta, o.ts) || (o.ta || o.ts < 1) && hit(0, 1)) { let best = 9; o.ta = 0; o.ts = .74 / r; for (const u of TURN) for (let s = 1; s * r > .7; s -= .12) { const c = Math.abs(u) + (1 - s) * 1.1; if (c < best && hit(u, s)) { best = c; o.ta = u; o.ts = s; } } } }
-    const e = 1 - Math.exp(-dt * 1.5); o.sa += (o.ta - o.sa) * e; o.ss += (o.ts - o.ss) * e; const R = Math.max(.7, r * o.ss); p.x = Math.cos(a + o.sa) * R; p.z = Math.sin(a + o.sa) * R;
-  }
-  function head(k) { const a = a3.set(0, 0, -1).applyQuaternion(k), b = b3.set(0, 1, 0).applyQuaternion(k), y = a.y; return [Math.atan2(-a.x - b.x, -a.z - b.z), y < -.1 && y > -.96, y]; } // ทิศที่หัน และกล้องก้มพอเห็นพื้นไหม
-  const count12 = () => cov.reduce((a, b) => a + b, 0), done = () => !ROOM || !!bad || skip || count12() >= 11 || !feed() && now() - t0 > 4;
-  function start() { skip = full = false; t0 = now(); }
-  function dial() { // วงบอกว่าส่องพื้นไปทางไหนแล้วบ้าง ลูกศรบนคือทิศที่กล้องหันอยู่
-    const [h, low, y] = head(a4.setFromAxisAngle(UP, -base0).multiply(cam.quaternion)), c = count12(), ok = done(), key = cov.join(''); $('ring').style.transform = `rotate(${(h / D).toFixed(1)}deg)`; const pct = ok ? 100 : Math.min(99, Math.round(c / 11 * 100));
-    if (key + ok !== dialKey) { dialKey = key + ok; $('ring').style.background = `conic-gradient(from -15deg,${cov.map((_, j) => `${cov[(12 - j) % 12] || ok ? '#3ddc6b' : '#f3fbf755'} ${j * 30 + 1}deg ${j * 30 + 29}deg,#062b36 ${j * 30 + 29}deg ${j * 30 + 31}deg`).join(',')})`; $('pct').textContent = pct + '%'; $('skip').hidden = ok; if (ok && !full) { full = true; beep(600, 1200, .2, 'triangle', .1); } }
-    const m = ok ? 'ครบแล้ว รอเพื่อนสแกนแป๊บ' : !ready ? 'รอ AI โหลดแป๊บ' : !low ? (y >= -.1 ? 'ก้มกล้องลงให้เห็นพื้น' : 'เงยกล้องขึ้นอีกนิด') : sw.turn > 1.6 ? 'หมุนช้าลงหน่อย' : 'หมุนตัวช้าๆ ส่องพื้นให้รอบห้อง'; if ($('tipS').textContent !== m) $('tipS').textContent = m;
-  }
-  let dialKey = ''; const a4 = new THREE.Quaternion(); $('skip').onclick = () => { skip = true; };
-  function look() {
-    const fk = clamp((now() - fadeAt) / fadeT, 0, 1); wu.fk.value = fk * fk * (3 - 2 * fk); wu.dp.value = gl.getPixelRatio(); wu.ya.value = base0 = angle(seat) + (sensor ? off : 0); const v = feed(); if (!ready || busy || !v || v.readyState < 2 || !v.videoWidth || performance.now() < next) return;
-    const W = innerWidth, H = innerHeight, wide = W > H, fit32 = h => clamp(Math.round(h * W / H / 32) * 32, 224, 768), hf = wide ? 448 : 640, h = sw.turn < .5 && now() - stepAt > .9 && runs > 3 && rate * hf * fit32(hf) < FINE ? hf : wide ? 320 : small ? 352 : 448, k = fit32(h); if (cv.width !== k || cv.height !== h) { cv.width = k; cv.height = h; }
-    const z = Math.max(W / v.videoWidth, H / v.videoHeight), sw_ = W / z, sh = H / z; g.drawImage(v, (v.videoWidth - sw_) / 2, (v.videoHeight - sh) / 2, sw_, sh, 0, 0, k, h); const px = g.getImageData(0, 0, k, h).data;
-    q.setFromAxisAngle(UP, -base0).multiply(cam.quaternion); const pe = cam.projectionMatrix.elements; busy = true; w.postMessage({ px, w: k, h, R: [...M3.setFromMatrix4(M4.makeRotationFromQuaternion(qi.copy(q).conjugate())).elements], f: [pe[0], pe[5]], turn: sw.turn, hand: palm || held >= 0 && by === 'hand' ? 1 : 0, at: performance.now() / 1000 }, [px.buffer]);
-  }
-  return { ROOM, load, look, fit, place, probe, at: at_, spot, start, dial, cov, get done() { return done(); }, get info() { return { ready, bad, runs, ms: Math.round(ms), post: Math.round(post), size: [cv.width, cv.height] }; } };
-})();
-if (floor.ROOM) { HOME[1] = 'น้ำจะท่วมเฉพาะพื้นห้องจริง ส่องกล้องไปที่พื้นรอบๆ ก่อน แล้วก้มตัวลงไปช้อนปลา พาไปที่เรือกลางวง ใครได้แต้มปลามากสุดใน 45 วินาทีชนะ ดูทางก่อนเดินด้วยนะ'; floor.load(); }
 /* ---------- วาดทุกเฟรม ---------- */
 let tipAt = 0, last = now(), chipKey = '', bigWas = '';
 let slowT = 0, slowN = 0; function pace(g) { // เครื่องวาดไม่ทันก็ลดความละเอียดลงทีละขั้น
@@ -475,9 +366,9 @@ let slowT = 0, slowN = 0; function pace(g) { // เครื่องวาด�
 }
 function frame() {
   requestAnimationFrame(frame); const n = now(), gap = n - last, dt = Math.min(.05, gap); last = n; pace(gap); const t = T(), ph = S ? S.ph : 'menu';
-  if (ph !== wasPh) { if (ph === 'scan' || ph === 'count' || ph === 'end' || ph === 'play') view(); if (ph === 'scan') { held = -1; hand = null; if (role === 'guest') floor.start(); } if (ph === 'count') { held = -1; hand = null; say('หันหน้าเข้ากลางวง', 3); } if (ph === 'play') { tipAt = n + 6; say(palms.tip(), 3.5); beep(600, 1300, .3, 'square', .07); } if (ph === 'end') { held = -1; hand = null; beep(900, 300, .6, 'triangle', .14); } wasPh = ph; }
-  if (sensor && ph !== 'play' && ph !== 'end' && ph !== 'scan') { face(); if (ph === 'count') off -= floor.place(dt, role === 'solo').da; }
-  if (ph !== 'play' && ph !== 'end') goal.copy(pos.copy(at(seat, ph === 'count' ? floor.spot.r : SEAT, 0))); pos.lerp(goal, 1 - Math.exp(-dt * 5)); if (ph !== 'play') { bend = vy = 0; bent = false; beg = 0; } eyeY += (EYE - Math.max(0, bend - .06) * 1.7 - eyeY) * (1 - Math.exp(-dt * 9)); cam.position.set(pos.x, eyeY, pos.z); Q0.setFromAxisAngle(UP, angle(seat) + (sensor ? off : dragYaw)); sensor ? cam.quaternion.copy(raw) : cam.quaternion.setFromEuler(e3.set(dragPitch, 0, 0, 'YXZ')); cam.quaternion.premultiply(Q0); cam.updateMatrixWorld(); floor.look();
+  if (ph !== wasPh) { if (ph === 'count' || ph === 'end' || ph === 'play') view(); if (ph === 'count') { held = -1; hand = null; say('หันหน้าเข้ากลางวง', 3); } if (ph === 'play') { tipAt = n + 6; say(palms.tip(), 3.5); beep(600, 1300, .3, 'square', .07); } if (ph === 'end') { held = -1; hand = null; beep(900, 300, .6, 'triangle', .14); } wasPh = ph; }
+  if (sensor && ph !== 'play' && ph !== 'end') face();
+  if (ph !== 'play' && ph !== 'end') goal.copy(pos.copy(at(seat, SEAT, 0))); pos.lerp(goal, 1 - Math.exp(-dt * 5)); cam.position.set(pos.x, EYE, pos.z); Q0.setFromAxisAngle(UP, angle(seat) + (sensor ? off : dragYaw)); sensor ? cam.quaternion.copy(raw) : cam.quaternion.setFromEuler(e3.set(dragPitch, 0, 0, 'YXZ')); cam.quaternion.premultiply(Q0); cam.updateMatrixWorld();
   water.material.uniforms.t.value = n % 1000; rings.forEach(q => { if (q.w > 0 && (q.z += dt) > LIFE) q.w = 0; }); rings.sort((a, b) => b.z - a.z); // เก่าไปใหม่ วงใหม่ลบเส้นเก่าที่อยู่ข้างใน
   sweep(dt, n, ph); palms.step(dt, ph); dunk(dt, n, ph); const grip = ptr();
   if (held >= 0 && grip) { // ปลาอยู่ในมือ ลอยอยู่ใต้ปลายนิ้ว
@@ -488,7 +379,7 @@ function frame() {
   fishes.forEach((o, i) => {
     let f = list[i]; if (!f) { if (o.m) o.m.visible = false; return; } if (o.kind !== f[2] || o.s !== f[1]) { if (o.m) { scene.remove(o.m); } o.m = o.pool[f[2]] || (o.pool[f[2]] = makeFish(f[2])); o.m.scale.setScalar(.05); scene.add(o.m); o.kind = f[2]; o.s = f[1]; swim(f, t, o.p); o.p.y -= .5; }
     let own = f[0]; if (held === i) own = seat; const u = o.m.userData, h = own >= 0 && own < 10 ? (own === seat ? hand : S.h[own]) : null, g = o.last.copy(o.p), aim = V(); let k = 9;
-    if (own >= 10) { boatAt(t, aim).add(tmpA.set(Math.sin(i * 2.4) * .09, .19, Math.cos(i * 2.4) * .09)); k = 10; if (o.o !== own) { boat.userData.pop = 1; splash(aim, 14); popup(own - 10, WORTH[f[2]] || 1); if (own - 10 !== seat && S.ph === 'play') beep(700, 900, .08, 'sine', .05); } } else if (h) { aim.fromArray(h); aim.y += Math.sin(n * 23 + i) * .008; if (o.o !== own) { o.up = n; if (own !== seat) splash(o.p, 14); } k = n - o.up < .35 ? 7 : own === seat ? 22 : 10; } else { swim(f, t, aim); floor.fit(o, aim, i, dt); }
+    if (own >= 10) { boatAt(t, aim).add(tmpA.set(Math.sin(i * 2.4) * .09, .19, Math.cos(i * 2.4) * .09)); k = 10; if (o.o !== own) { boat.userData.pop = 1; splash(aim, 14); popup(own - 10, WORTH[f[2]] || 1); if (own - 10 !== seat && S.ph === 'play') beep(700, 900, .08, 'sine', .05); } } else if (h) { aim.fromArray(h); aim.y += Math.sin(n * 23 + i) * .008; if (o.o !== own) { o.up = n; if (own !== seat) splash(o.p, 14); } k = n - o.up < .35 ? 7 : own === seat ? 22 : 10; } else swim(f, t, aim);
     if (own === -1 && f.length > 8) { if (o.hit !== f[8]) { if (n - o.trail > .3) splash(o.p, 6, .8); o.hit = f[8]; } if (n - o.trail > .3 && Math.hypot(f[6], f[7]) * Math.exp(-DRAG * Math.max(0, t - f[8])) > .3) { o.trail = n; ripple(o.p, .3); } }
     o.o = own; o.p.lerp(aim, 1 - Math.exp(-dt * k)); o.m.position.copy(o.p); if (o.p.y < WATER + .1 && own < 10) o.m.position.y += wave(o.p.x, o.p.z, n % 1000); o.m.visible = true; const vx = o.p.x - g.x, vz = o.p.z - g.z, sp = Math.hypot(vx, vz) / Math.max(dt, .001), wild = h ? 22 : 5;
     if (!h && own < 10 && sp > .012) { const y = Math.atan2(-vz, vx); o.yaw += Math.atan2(Math.sin(y - o.yaw), Math.cos(y - o.yaw)) * Math.min(1, dt * 2.5); } else if (h) o.yaw = angle(own) + Math.sin(n * 9) * .12;
@@ -502,11 +393,11 @@ function frame() {
   if (ph === 'play' && tipAt && n > tipAt && sayT <= 0) { tipAt = 0; if (!pushes && (palms.on || sensor)) say('กวาดมือแรงๆ ให้น้ำพัดปลา', 2.6); }
   if (sayT > 0 && (sayT -= dt) <= 0) $('say').hidden = true;
   let big = ''; if (ph === 'count') { const c = Math.ceil(S.go - t); big = c > 3 ? '' : c > 0 ? String(c) : 'ลุย!'; } if (big !== bigWas) { bigWas = big; $('big').textContent = big; $('big').hidden = !big; if (big) beep(440, 440, .1, 'square', .05); }
-  if (ph === 'scan') floor.dial(n); if (ph === 'scan' || ph === 'count' || ph === 'play') { const left = Math.ceil(clamp(S.end - t, 0, ROUND)), key = left + S.s.join() + seat; if (key !== chipKey) { chipKey = key; $('how').textContent = sensor ? 'ก้าวเท้าเพื่อเดิน' : 'ลากจอเพื่อหันมอง'; $('clock').textContent = left; $('clock').classList.toggle('hot', left <= 10); $('pts').innerHTML = S.s.map((v, i) => `<span class="${i === seat ? 'me' : ''}" style="--c:${COL[i]}">${label(i)}<b>${v}</b></span>`).join(''); if (left <= 5 && left > 0 && ph === 'play') beep(880, 880, .07, 'square', .05); } }
+  if (ph === 'count' || ph === 'play') { const left = Math.ceil(clamp(S.end - t, 0, ROUND)), key = left + S.s.join() + seat; if (key !== chipKey) { chipKey = key; $('how').textContent = sensor ? 'ก้าวเท้าเพื่อเดิน' : 'ลากจอเพื่อหันมอง'; $('clock').textContent = left; $('clock').classList.toggle('hot', left <= 10); $('pts').innerHTML = S.s.map((v, i) => `<span class="${i === seat ? 'me' : ''}" style="--c:${COL[i]}">${label(i)}<b>${v}</b></span>`).join(''); if (left <= 5 && left > 0 && ph === 'play') beep(880, 880, .07, 'square', .05); } }
   gl.autoClear = true; gl.render(scene, cam); if (palms.on) { gl.autoClear = false; gl.render(palms.over, palms.oc); if (held >= 0 && by === 'hand') { gl.clearDepth(); cam.layers.set(1); gl.render(scene, cam); cam.layers.set(0); } } // มือทับน้ำ แล้วปลาทับมือ
 }
 const demo = Array.from({ length: 7 }, () => newFish(0)); view(); frame();
-window.party = { floor, get bend() { return bend; }, get bent() { return bent; }, get sweepV() { return sweepV; }, get pushes() { return pushes; }, send, get dip() { return dip; }, ripple, makeFish, scene, pos, get steps() { return steps; }, swim, T, palms, get by() { return by; }, get S() { return S; }, get seat() { return seat; }, get held() { return held; }, get role() { return role; }, get code() { return code; }, players: () => players, fishes, scr, boat, cam, get hand() { return hand; } };
+window.party = { get sweepV() { return sweepV; }, get pushes() { return pushes; }, send, get dip() { return dip; }, ripple, makeFish, scene, pos, get steps() { return steps; }, swim, T, palms, get by() { return by; }, get S() { return S; }, get seat() { return seat; }, get held() { return held; }, get role() { return role; }, get code() { return code; }, players: () => players, fishes, scr, boat, cam, get hand() { return hand; } };
 </script>
 </body>
 </html>
