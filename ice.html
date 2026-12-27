@@ -492,7 +492,7 @@ const letGo = e => { fingers.delete(e.pointerId); if (fingers.size < 2) pinch = 
 /* ---------- ชูนิ้วโป้ง = ทุบ ---------- */
 function aiming(dt, n) {
   if (aim !== (aims.length ? aims[aims.length - 1][1] : -1)) { aims.push([n, aim]); if (aims.length > 12) aims.shift(); }
-  hint(n);
+
   const p = finger && finger.on ? finger : palm ? { x: palm.x, y: Math.max(palm.y - palm.s * 1.1, scr(tmpA.copy(polar(phi(), -TW * 2, ICE)))[1]) } : mouse && !sensor ? mouse : null; by = finger && finger.on || !palm ? 'finger' : 'hand'; if (!p && selOn && mine() && n - awayT < .9) return; if (!p || !S || S.ph !== 'play') { selOn = false; aim = -1; aimP = null; hand = null; heave = .1; return; }
   const q0 = trail[trail.length - 1], ys = finger && finger.on ? finger.y / 90 : null; if (ys === null) { const to = by === 'hand' && selOn ? upN && armed ? 1 : .3 : .1; heave += (to - heave) * (1 - Math.exp(-dt * 16)); } else { if (restY === null || n - restT > .3) restY = ys; restT = n; restY += (ys - restY) * (1 - Math.exp(-dt / .8)); let top = null; for (const q of trail) if (!top || q.y <= top.y) top = q; const fall = top && q0 && n - q0.t < .12 && q0.vy > 2 ? (q0.y - top.y) / q0.s : 0; const to = fall > .1 ? -clamp(fall / NEED, 0, 1) : clamp((selOn ? .3 : .1) + (restY - ys) * 1.3, 0, 1); heave += (to - heave) * (1 - Math.exp(-dt * (fall > .1 ? 30 : 13))); } /* มือ: นิ้วโป้งเริ่มขึ้น ค้อนง้างรอเลย */
   
@@ -518,10 +518,10 @@ function gesture(g, at) { // เรียกทุกครั้งที่ต
   if (g.down) { upN = 0; if (++downN > 1) armed = true; return; } downN = 0; if (!g.up && !upN) return; upN++; if (n < holdT) holdT = Math.max(holdT, n + .3); if (!mine()) { armed = false; return; }
   if (upN < (g.sure && palms.info.ms > 120 ? 1 : 2) || !armed) return; armed = false; if (aim < 0 || !can(aim) || finger && finger.on) return; thumbs++; holdT = -9; strike(aim, .7);
 }
-const tip = document.createElement('div'); tip.textContent = '👍'; tip.style.cssText = 'position:fixed;left:0;top:0;font-size:44px;line-height:1;pointer-events:none;display:none'; document.body.append(tip);
-function hint(n) { // ยังไม่เคยทุบด้วยนิ้วโป้ง: โชว์ท่าให้ดูเหนือก้อนที่จ่อ พอทุบเป็นแล้วไม่ขึ้นอีก
-  const on = !thumbs && by === 'hand' && selOn && aim >= 0 && mine(); if (on) { const q = scr(tmpB.set(XZ[aim][0], ICE + .42, XZ[aim][1])); tip.style.transform = `translate(${(q[0] + 26).toFixed(1)}px,${(q[1] - 30 - Math.abs(Math.sin(n * 4)) * 10).toFixed(1)}px)`; } const v = on ? 'block' : 'none'; if (tip.style.display !== v) tip.style.display = v;
-}
+/* ระหว่างเล่นไม่มีตัวบอกท่า สอนครั้งเดียวก่อนรอบแรกใน LESSON */
+
+
+
 const palms = (() => {
   const LIB = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.21', MODEL = 'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task';
   const CORE = [0, 5, 9, 13, 17], small = document.createElement('canvas'), kg = small.getContext('2d', { willReadFrequently: true });
