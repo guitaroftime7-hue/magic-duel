@@ -435,13 +435,13 @@ async function join(c, gg) { // gg = รหัสเครื่องเดิ�
   try { await load(); } catch (e) { return; } if (peer !== s || host) return; q = new Peer(); q.on('open', dial); q.on('error', e => { if (peer !== s || host) return; if (e.type === 'peer-unavailable') { missed = true; dialAt = now() + (gg ? 1 : 2.5); } });
 }
 /* ---------- ไปด่านต่อไปด้วยกัน ---------- */
-let leaving = false, gidMe = '', moved = false; const NEXT = 'fish.html';
+let leaving = false, gidMe = '', moved = false; const NEXT = 'pirate.html';
 function depart(o) { // จอมิดแล้ว: เปิดด่านต่อไปไว้ข้างหลังในหน้าเดิม กล้อง เสียง เซนเซอร์ใช้ต่อได้เลยไม่ต้องขอใหม่ พร้อมเมื่อไรค่อยเปิดจอ
   if (moved) return; const to = NEXT + '#go=' + encodeURIComponent(JSON.stringify(o)), a0 = Math.max(1, S && S.boom ? T() - S.boom : 1), t0 = now(), v = $('v'), p = peer, ls = links, f = OUTER.document.createElement('iframe'), mine = CARRY ? frameElement : null; let at = 0;
   moved = true; OUTER.CARRY = { ac, cam: v.srcObject }; peer = host = null; links = []; if (p) try { p.destroy(); } catch (e) {} setTimeout(() => ls.forEach(h => h.stop()), 300); palms.stop(); /* ด่านนี้พักทั้งหมด คืนแรงเครื่องให้ด่านต่อไป */
   if (mine) { mine.style.zIndex = 9; mine.style.pointerEvents = 'none'; } // ด่านที่อยู่ในกรอบ: กรอบเก่าบังไว้ข้างบน เสร็จแล้วถอดทิ้ง ไม่ซ้อนกันเป็นชั้นๆ
   const smoke = () => {
-    const n = now(), q = f.contentWindow; let g = null; try { g = q && (q.ice2 || q.party); if (g && !g.reveal) g = null; } catch (e) {} if (!g && n - t0 > 12) { OUTER.location.href = to; return; } // เปิดในหน้าเดิมไม่ได้ ก็ไปแบบเดิม
+    const n = now(), q = f.contentWindow; let g = null; try { g = q && (q.ice2 || q.party || q.pirate3); if (g && !g.reveal) g = null; } catch (e) {} if (!g && n - t0 > 12) { OUTER.location.href = to; return; } // เปิดในหน้าเดิมไม่ได้ ก็ไปแบบเดิม
     if (!at && g && (g.ready && n - t0 > .5 || n - t0 > 9)) { at = n; g.reveal(); OUTER.document.title = q.document.title; }
     FROST.cover(a0 + n - t0, at ? Math.max(.001, n - at) : 0); if (at && n - at > 3) { FROST.cover(-1); if (mine) mine.remove(); return; } requestAnimationFrame(smoke);
   };
